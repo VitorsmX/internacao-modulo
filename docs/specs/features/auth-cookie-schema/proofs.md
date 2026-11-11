@@ -1,6 +1,6 @@
 # auth-cookie-schema proofs
 
-**HEAD**: 7f0e7b6
+**HEAD**: d42881b
 **Tree**: clean
 **Shell**: C:/Program Files/Git\bin\bash.exe
 **Result**: 5 pass, 0 fail
@@ -25,7 +25,7 @@
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 146.232
+# duration_ms 172.534
 Loaded Prisma config from backend\prisma.config.ts.
 
 Prisma schema loaded from backend\prisma\schema.prisma.
