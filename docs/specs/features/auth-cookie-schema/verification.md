@@ -1,7 +1,7 @@
 # Verification
 
-**Verdict**: PASS (fix-pass proofs are green; Git `HEAD` is unavailable)
-**Proofs**: `proofs.md` at unknown (`HEAD` unavailable)
+**Verdict**: PASS
+**Proofs**: `proofs.md` at `fe41a02`
 **Verifier**: Independent review; one-pass fix workflow, no second review
 
 ## Checks
@@ -17,11 +17,11 @@
 
 | Finding | Evidence | Fix | Closed |
 | --- | --- | --- | --- |
-| C2 index checks could match commented schema lines | Previous index regexes were not anchored to active declaration lines | Anchor each index assertion to a complete schema line | Fixed; focused test passes, but no commit hash is available because Git `HEAD` is unavailable |
-| C3 did not assert public Prisma client exports | Previous checks inspected internal generated model files and metadata only | Assert public model aliases and enum exports from generated client files | Fixed; focused test passes, but no commit hash is available because Git `HEAD` is unavailable |
-| C4 did not prove the authorization hook was registered before protected routes | Previous checks only searched for helper and route strings | Assert hook registration and behavior, and require route declarations after it | Fixed; focused test passes, but no commit hash is available because Git `HEAD` is unavailable |
+| C2 index checks could match commented schema lines | Previous index regexes were not anchored to active declaration lines | Anchor each index assertion to a complete schema line | Closed by `fe41a02221d0a48277e1b85d02c1fd24ecc71ee3`, which contains the anchored assertions |
+| C3 did not assert public Prisma client exports | Previous checks inspected internal generated model files and metadata only | Assert public model aliases and enum exports from generated client files | Closed by `fe41a02221d0a48277e1b85d02c1fd24ecc71ee3`, which contains the public export assertions |
+| C4 did not prove the authorization hook was registered before protected routes | Previous checks only searched for helper and route strings | Assert hook registration and behavior, and require route declarations after it | Closed by `fe41a02221d0a48277e1b85d02c1fd24ecc71ee3`, which contains the hook and route-order assertions |
 
-**Independent review**: Completed. Three findings identified assertion gaps in C2, C3, and C4; the checks were strengthened to reject commented indexes, verify public generated-client exports, and verify authorization-hook registration and ordering. The one-pass workflow does not dispatch a second Verifier. No Git `HEAD` is available.
+**Independent review**: Completed. Three findings identified assertion gaps in C2, C3, and C4; the checks were strengthened to reject commented indexes, verify public generated-client exports, and verify authorization-hook registration and ordering. The one-pass workflow does not dispatch a second Verifier.
 
 ## Local evidence
 
@@ -40,4 +40,4 @@ The C4 fix-pass assertions additionally verify authorization-hook registration, 
 
 No Prisma migration was generated or applied. The existing migration directory still contains only `20261109153946_init`.
 
-The workspace has no Git repository or `HEAD`, so proof-at-HEAD, commit verification, and clean-tree verification cannot run. No system guide was edited.
+No system guide was edited.
