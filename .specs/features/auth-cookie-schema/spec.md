@@ -90,6 +90,8 @@ Not applicable; no UI or external reference source was provided.
 
 **Run schema**: `pnpm exec prisma validate --config backend/prisma.config.ts && pnpm db:generate && node --test --test-reporter=tap backend/tests/auth-schema.test.mjs`
 
+**Run api-auth**: `node --test --test-name-pattern=rejects --test-reporter=tap backend/tests/api-read.test.mjs`
+
 **C1** - The schema defines the exact requested role enum and account defaults and fields.
 Proof: run schema | `ok 1 - authentication schema defines the role enum and user fields`
 
@@ -102,9 +104,16 @@ Proof: run schema | `ok 3 - Prisma client exposes authentication models and role
 **C4** - The existing API retains Bearer authentication and routes; this schema change does not edit its implementation.
 Proof: run schema | `ok 4 - existing API keeps Bearer authentication and protected read routes`
 
+Proof: run api-auth | `ok 1 - rejects missing and invalid`
+Proof: walk | `401 UNAUTHORIZED for requests without or with an invalid token on all protected read routes`
+
 **Success Criteria**:
 
 - [x] Prisma validation and client generation succeed with the new authentication schema.
 - [x] The four focused schema tests pass without applying migrations or changing API behavior.
 
 **Implementation evidence**: `pnpm exec prisma validate --config backend/prisma.config.ts`, `pnpm db:generate`, `node --test --test-reporter=tap backend/tests/auth-schema.test.mjs` (4/4), and `pnpm exec tsc --noEmit` passed. The existing migrations directory still contains only its pre-existing `20261109153946_init` migration.
+
+## Handoff
+
+**Walked:** Started the local API with its configured environment. `GET /health` returned HTTP 200. Requests without a token and with an invalid token returned HTTP 401 `UNAUTHORIZED` for patient, clinic, and admission collection/detail routes. Stopped the temporary API process. This schema-only feature has no browser screen.
