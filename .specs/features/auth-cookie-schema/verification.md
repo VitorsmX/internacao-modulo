@@ -1,7 +1,7 @@
 # Verification
 
 **Verdict**: PASS
-**Proofs**: `proofs.md` at `fe41a02`
+**Proofs**: `proofs.md` at `7f0e7b6`
 **Verifier**: Independent review; one-pass fix workflow, no second review
 
 ## Checks
