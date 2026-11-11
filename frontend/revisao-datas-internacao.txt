@@ -1,0 +1,10 @@
+
+Observação de possiveis revisões:
+
+Quebra de linha dentro de um nome: um registro ocupa as linhas físicas 238–239. O CSV pode representar isso, mas o seed separa o arquivo por linhas e não trata campos com quebras internas. 
+Esse registro tende a falhar ou ser ignorado na importação. O ideal é ajustar o seed para ler CSV com campos multiline ou remover a quebra do nome após confirmar o valor correto.
+
+Documentos repetidos: 13 grupos de CPF/CNS aparecem mais de uma vez. Em 6 grupos, os registros têm nomes ou municípios divergentes — nas linhas 13–16, 72–100, 153–155, 205–206, 238–239 e 281?; a conferência apontou os grupos 13–16, 72–100, 153–155, 205–206, 238–239 e 238?.
+
+Obs: as linhas exatas desses grupos devem ser confirmadas antes de corrigir; não alterei os dados.
+Possíveis internações repetidas: há 5 grupos com o mesmo CPF/CNS e a mesma data de internação, nas linhas 13–16, 153–155, 167–171, 205–206 e 432–433. Não são linhas integralmente idênticas, então precisam de validação na fonte.

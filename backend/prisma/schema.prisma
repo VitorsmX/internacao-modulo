@@ -1,0 +1,73 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum StatusInternacao {
+  Internado
+  Alta
+}
+
+enum PerfilUsuario {
+  ADMIN
+  OPERADOR
+}
+
+model Usuarios {
+  id            Int           @id @default(autoincrement())
+  email         String        @unique @db.VarChar(254)
+  senha_hash    String        @db.VarChar(255)
+  perfil        PerfilUsuario @default(OPERADOR)
+  ativo         Boolean       @default(true)
+  criado_em     DateTime      @default(now()) @db.Timestamptz(6)
+  atualizado_em DateTime      @updatedAt @db.Timestamptz(6)
+  sessoes       Sessoes[]
+}
+
+model Sessoes {
+  id          Int       @id @default(autoincrement())
+  usuario_id  Int
+  token_hash  String    @unique @db.Char(64)
+  criada_em   DateTime  @default(now()) @db.Timestamptz(6)
+  expira_em   DateTime  @db.Timestamptz(6)
+  revogada_em DateTime? @db.Timestamptz(6)
+  usuario     Usuarios  @relation(fields: [usuario_id], references: [id], onDelete: Cascade)
+
+  @@index([usuario_id])
+  @@index([expira_em])
+}
+
+model Clinicas {
+  id          Int           @id @default(autoincrement())
+  nome        String        @unique @db.VarChar(100)
+  internacoes Internacoes[]
+}
+
+model Pacientes {
+  id          Int           @id @default(autoincrement())
+  nome        String        @db.VarChar(200)
+  cpf_cns     String        @unique @db.VarChar(20)
+  municipio   String        @db.VarChar(120)
+  internacoes Internacoes[]
+}
+
+model Internacoes {
+  id              Int              @id @default(autoincrement())
+  paciente_id     Int
+  clinica_id      Int
+  data_internacao DateTime         @db.Date
+  data_alta       DateTime?        @db.Date
+  tipo_alta       String?          @db.VarChar(100)
+  status          StatusInternacao
+  paciente        Pacientes        @relation(fields: [paciente_id], references: [id], onDelete: Restrict)
+  clinica         Clinicas         @relation(fields: [clinica_id], references: [id], onDelete: Restrict)
+
+  @@index([paciente_id])
+  @@index([clinica_id])
+  @@index([data_internacao])
+  @@index([status])
+}

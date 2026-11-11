@@ -1,0 +1,10 @@
+{
+  "description": "Manage hospital admissions, patient records, clinical bed activity, and costs in one place, helping healthcare teams track outcomes and streamline reporting.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
