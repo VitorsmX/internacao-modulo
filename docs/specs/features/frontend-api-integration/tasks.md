@@ -231,11 +231,11 @@ T8 → T9 → T10 → T11
 
 **Done when**:
 
-- [ ] The form exposes only persisted fields and loads clinic choices from the API.
-- [ ] New patient and admission submission uses the atomic route; existing CPF/CNS requires confirmation and preserves saved name/municipality.
-- [ ] Confirmation creates an admission linked to the existing patient; declining creates no record.
-- [ ] Empty/unavailable clinics disable submission; failed writes preserve entered values and show errors.
-- [ ] Browser walk covers new patient, duplicate confirmation, confirmation/decline, no clinics, and failed save; the build gate passes.
+- [x] The form exposes only persisted fields and loads clinic choices from the API.
+- [x] New patient and admission submission uses the atomic route; existing CPF/CNS requires confirmation and preserves saved name/municipality.
+- [x] Confirmation creates an admission linked to the existing patient; declining creates no record.
+- [x] Empty/unavailable clinics disable submission; failed writes preserve entered values and show errors.
+- [x] Browser walk covers new patient, duplicate confirmation, confirmation/decline, no clinics, and failed save; the build gate passes.
 
 **Tests**: e2e browser walk
 **Gate**: full

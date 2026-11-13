@@ -126,17 +126,17 @@ code.
 | FEAPI-07 | P1: View persisted admissions | Tasks | Implemented (T3, T5) |
 | FEAPI-08 | P1: View persisted admissions | Tasks | Implemented (T6) |
 | FEAPI-09 | P1: View persisted admissions | Tasks | Implemented (T5) |
-| FEAPI-10 | P1: Register and update supported records | Tasks | Approved |
-| FEAPI-11 | P1: Register and update supported records | Tasks | Implemented (T2) |
-| FEAPI-12 | P1: Register and update supported records | Tasks | Implemented (T2) |
-| FEAPI-13 | P1: Register and update supported records | Tasks | Implemented (T2) |
-| FEAPI-14 | P1: Register and update supported records | Tasks | Implemented (T2) |
+| FEAPI-10 | P1: Register and update supported records | Tasks | Implemented (T7) |
+| FEAPI-11 | P1: Register and update supported records | Tasks | Implemented (T2, T7) |
+| FEAPI-12 | P1: Register and update supported records | Tasks | Implemented (T2, T7) |
+| FEAPI-13 | P1: Register and update supported records | Tasks | Implemented (T2, T7) |
+| FEAPI-14 | P1: Register and update supported records | Tasks | Implemented (T2, T7) |
 | FEAPI-15 | P1: Register and update supported records | Tasks | Implemented (T3, T5) |
 | FEAPI-16 | P1: Register and update supported records | Tasks | Implemented (T5) |
-| FEAPI-17 | P1: Register and update supported records | Tasks | Implemented (T3) |
-| FEAPI-18 | P1: Register and update supported records | Tasks | Approved |
-| FEAPI-19 | P1: Register and update supported records | Tasks | Approved |
-| FEAPI-20 | P1: Register and update supported records | Tasks | Approved |
+| FEAPI-17 | P1: Register and update supported records | Tasks | Implemented (T3, T7) |
+| FEAPI-18 | P1: Register and update supported records | Tasks | Implemented (T7) |
+| FEAPI-19 | P1: Register and update supported records | Tasks | Implemented (T7) |
+| FEAPI-20 | P1: Register and update supported records | Tasks | Implemented (T7) |
 | FEAPI-21 | P2: Keep development authentication server-side | Tasks | Implemented (T4) |
 | FEAPI-22 | P2: Keep development authentication server-side | Tasks | Implemented (T4) |
 | FEAPI-23 | P2: Keep development authentication server-side | Tasks | Implemented (T4) |
