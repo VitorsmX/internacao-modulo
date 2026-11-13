@@ -252,10 +252,10 @@ T8 → T9 → T10 → T11
 
 **Done when**:
 
-- [ ] App no longer imports or supplies `initialPatients` as screen data.
-- [ ] Connected screens render without demo patient state or local save/delete callbacks.
-- [ ] Opções visibly identifies municipality and CID lists as local and non-persistent.
-- [ ] Browser walk verifies no demo fallback and the Options notice; the build gate passes.
+- [x] App no longer imports or supplies `initialPatients` as screen data.
+- [x] Connected screens render without demo patient state or local save/delete callbacks.
+- [x] Opções visibly identifies municipality and CID lists as local and non-persistent.
+- [x] Browser walk verifies no demo fallback and the Options notice; the build gate passes.
 
 **Tests**: e2e browser walk
 **Gate**: full

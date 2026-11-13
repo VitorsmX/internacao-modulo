@@ -2,13 +2,6 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import { ApiError, createAdmission, listClinics, registerAdmission, type Admission, type AdmissionStatus, type Clinic, type ExistingPatientConflict } from '../lib/api'
 import { Button, Card, Field, Input, PageHeader, Select } from './ui'
-import type { Patient as LegacyPatient } from './data'
-
-type Props = {
-  municipios: string[]
-  cids: string[]
-  onSave: (patient: Omit<LegacyPatient, 'id'>) => void
-}
 
 function errorText(error: unknown) {
   if (error instanceof ApiError) return `HTTP ${error.status}: ${error.message}`
@@ -19,7 +12,7 @@ function isPatientConflict(result: Admission | ExistingPatientConflict): result 
   return 'error' in result && result.error === 'PATIENT_EXISTS'
 }
 
-export default function Cadastro(_legacyProps: Props) {
+export default function Cadastro() {
   const [clinics, setClinics] = useState<Clinic[]>([])
   const [clinicLoading, setClinicLoading] = useState(true)
   const [clinicError, setClinicError] = useState('')

@@ -4,7 +4,7 @@ import Dashboard from './components/Dashboard'
 import Cadastro from './components/Cadastro'
 import Pacientes from './components/Pacientes'
 import Opcoes from './components/Opcoes'
-import { cidsInit, municipiosInit, initialPatients, type Patient } from './components/data'
+import { cidsInit, municipiosInit } from './components/data'
 import { cx } from './components/ui'
 
 const nav = [
@@ -16,7 +16,6 @@ const nav = [
 
 export default function App() {
   const [view, setView] = useState<(typeof nav)[number]['id']>('painel')
-  const [patients, setPatients] = useState<Patient[]>(initialPatients)
   const [municipios, setMunicipios] = useState(municipiosInit)
   const [cids, setCids] = useState(cidsInit)
 
@@ -46,8 +45,8 @@ export default function App() {
         <main className="flex-1 overflow-y-auto p-4 md:p-8">
           <div className="mx-auto max-w-7xl">
             {view === 'painel' && <Dashboard />}
-            {view === 'cadastro' && <Cadastro municipios={municipios} cids={cids} onSave={(p) => setPatients((l) => [{ ...p, id: Date.now() }, ...l])} />}
-            {view === 'pacientes' && <Pacientes patients={patients} onDelete={(id) => setPatients((l) => l.filter((p) => p.id !== id))} onUpdate={(u) => setPatients((l) => l.map((p) => (p.id === u.id ? u : p)))} />}
+            {view === 'cadastro' && <Cadastro />}
+            {view === 'pacientes' && <Pacientes />}
             {view === 'opcoes' && <Opcoes municipios={municipios} cids={cids} setMunicipios={setMunicipios} setCids={setCids} />}
           </div>
         </main>

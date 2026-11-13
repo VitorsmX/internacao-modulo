@@ -20,6 +20,9 @@ export default function Opcoes({ municipios, cids, setMunicipios, setCids }: Pro
   return (
     <div className="space-y-6">
       <PageHeader title="Opções" subtitle="Gerencie as tabelas auxiliares do sistema." />
+      <p role="status" className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        As listas de municípios e CID são locais e não persistentes. Alterações ficam apenas nesta sessão e não são enviadas à API.
+      </p>
       <div className="inline-flex rounded-lg bg-slate-100 p-1" role="tablist">
         {([['mun', `Municípios (${municipios.length})`], ['cid', `CIDs (${cids.length})`]] as const).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => switchTab(k)} className={cx('cursor-pointer rounded-md px-4 py-1.5 text-sm font-medium transition-colors', tab === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900')}>{l}</button>
@@ -52,7 +55,7 @@ export default function Opcoes({ municipios, cids, setMunicipios, setCids }: Pro
         </ul>
         <div className="flex flex-wrap justify-between gap-2 text-xs text-slate-500">
           <span className="tabular-nums">{shown.length} de {list.length} opções</span>
-          <span>Ao editar um valor, as internações que o utilizam também são atualizadas.</span>
+          <span>Alterações não são aplicadas a internações já registradas.</span>
         </div>
       </Card>
     </div>

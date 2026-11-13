@@ -2,13 +2,6 @@ import { useEffect, useState } from 'react'
 import { Download, Pencil, Save, Search, X } from 'lucide-react'
 import { ApiError, getAdmissionsCsv, listAdmissions, listClinics, updatePatient, type Admission, type Clinic } from '../lib/api'
 import { Card, Button, Input, Badge, PageHeader, clinicStyle, cx } from './ui'
-import type { Patient as LegacyPatient } from './data'
-
-type Props = {
-  patients?: LegacyPatient[]
-  onDelete?: (id: number) => void
-  onUpdate?: (patient: LegacyPatient) => void
-}
 
 const th = 'px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-slate-500'
 const pageSize = 25
@@ -32,7 +25,7 @@ function downloadCsv(csv: string) {
   URL.revokeObjectURL(url)
 }
 
-export default function Pacientes(_legacyProps: Props = {}) {
+export default function Pacientes() {
   const [search, setSearch] = useState('')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')

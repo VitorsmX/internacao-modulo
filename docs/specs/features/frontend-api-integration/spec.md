@@ -117,7 +117,7 @@ code.
 
 | Requirement ID | Story | Phase | Status |
 | --- | --- | --- | --- |
-| FEAPI-01 | P1: View persisted admissions | Tasks | Implemented (T3, T5) |
+| FEAPI-01 | P1: View persisted admissions | Tasks | Implemented (T3, T5, T8) |
 | FEAPI-02 | P1: View persisted admissions | Tasks | Implemented (T5) |
 | FEAPI-03 | P1: View persisted admissions | Tasks | Implemented (T1, T5) |
 | FEAPI-04 | P1: View persisted admissions | Tasks | Implemented (T1, T6) |
@@ -141,7 +141,7 @@ code.
 | FEAPI-22 | P2: Keep development authentication server-side | Tasks | Implemented (T4) |
 | FEAPI-23 | P2: Keep development authentication server-side | Tasks | Implemented (T4) |
 | FEAPI-24 | P2: Keep development authentication server-side | Tasks | Implemented (T4) |
-| FEAPI-25 | P2: Keep development authentication server-side | Tasks | Approved |
+| FEAPI-25 | P2: Keep development authentication server-side | Tasks | Implemented (T8) |
 
 **Coverage**: 25 total, 25 mapped to tasks, 0 unmapped; Design and Tasks approved.
 
