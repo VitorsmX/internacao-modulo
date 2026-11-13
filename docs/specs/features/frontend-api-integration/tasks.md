@@ -211,10 +211,10 @@ T8 → T9 → T10 → T11
 
 **Done when**:
 
-- [ ] Total, Internado, and Alta counts are derived from the summary API and grouped by persisted clinic names.
-- [ ] Date and clinic filters refresh the server summary; no provider, cost, mortality, or sample metrics remain.
-- [ ] Dashboard CSV contains the currently filtered summary.
-- [ ] Browser walk covers known counts, zero counts, API failure, filters, and CSV; the build gate passes.
+- [x] Total, Internado, and Alta counts are derived from the summary API and grouped by persisted clinic names.
+- [x] Date and clinic filters refresh the server summary; no provider, cost, mortality, or sample metrics remain.
+- [x] Dashboard CSV contains the currently filtered summary.
+- [x] Browser walk covers known counts, zero counts, API failure, filters, and CSV; the build gate passes.
 
 **Tests**: e2e browser walk
 **Gate**: full

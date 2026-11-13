@@ -120,11 +120,11 @@ code.
 | FEAPI-01 | P1: View persisted admissions | Tasks | Implemented (T3, T5) |
 | FEAPI-02 | P1: View persisted admissions | Tasks | Implemented (T5) |
 | FEAPI-03 | P1: View persisted admissions | Tasks | Implemented (T1, T5) |
-| FEAPI-04 | P1: View persisted admissions | Tasks | Implemented (T1) |
-| FEAPI-05 | P1: View persisted admissions | Tasks | Implemented (T5) |
-| FEAPI-06 | P1: View persisted admissions | Tasks | Implemented (T3) |
+| FEAPI-04 | P1: View persisted admissions | Tasks | Implemented (T1, T6) |
+| FEAPI-05 | P1: View persisted admissions | Tasks | Implemented (T5, T6) |
+| FEAPI-06 | P1: View persisted admissions | Tasks | Implemented (T3, T6) |
 | FEAPI-07 | P1: View persisted admissions | Tasks | Implemented (T3, T5) |
-| FEAPI-08 | P1: View persisted admissions | Tasks | Approved |
+| FEAPI-08 | P1: View persisted admissions | Tasks | Implemented (T6) |
 | FEAPI-09 | P1: View persisted admissions | Tasks | Implemented (T5) |
 | FEAPI-10 | P1: Register and update supported records | Tasks | Approved |
 | FEAPI-11 | P1: Register and update supported records | Tasks | Implemented (T2) |
