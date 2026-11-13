@@ -305,7 +305,7 @@ export async function createAdmission(
 export async function updatePatient(
   id: number,
 
-  input: Pick<PatientInput, "nome">,
+  input: Partial<PatientInput>,
 ): Promise<Patient> {
   const response = await send(
     `/api/patients/${id}`,

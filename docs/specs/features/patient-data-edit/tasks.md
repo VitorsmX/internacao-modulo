@@ -92,9 +92,9 @@ T1 → T2 → T3 → T4 → T5
 
 **Done when**:
 
-- [ ] The update client sends name, CPF/CNS and municipality in the PATCH body and returns the persisted response.
-- [ ] The existing name-only update call remains compatible.
-- [ ] Client tests verify the request payload and API error details; `Run client` and build pass.
+- [x] The update client sends name, CPF/CNS and municipality in the PATCH body and returns the persisted response.
+- [x] The existing name-only update call remains compatible.
+- [x] Client tests verify the request payload and API error details; `Run client` and build pass.
 
 **Tests**: unit
 **Gate**: quick

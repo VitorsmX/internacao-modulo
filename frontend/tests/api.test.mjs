@@ -386,3 +386,47 @@ test("sends patient updates and confirmed patient IDs through API", async () => 
     },
   )
 })
+
+test("sends all patient fields in an update", async () => {
+  const input = {
+    nome: "Nome Novo",
+    cpf_cns: "987.654.321-00",
+    municipio: "Natal",
+  }
+  const saved = { id: 8, ...input, cpf_cns: "98765432100" }
+
+  await withMockedFetch(
+    async ({ url, init }) => {
+      assert.equal(url, "/api/patients/8")
+      assert.equal(init.method, "PATCH")
+      assert.deepEqual(JSON.parse(init.body), input)
+      return jsonResponse(saved)
+    },
+    async () => {
+      assert.deepEqual(await updatePatient(8, input), saved)
+    },
+  )
+})
+
+test("preserves duplicate patient update errors", async () => {
+  await withMockedFetch(
+    async () =>
+      jsonResponse(
+        {
+          error: "DUPLICATE_CPF_CNS",
+          message: "Já existe um paciente com esse CPF/CNS.",
+        },
+        409,
+      ),
+    async () => {
+      await assert.rejects(
+        updatePatient(8, { cpf_cns: "12345678909" }),
+        (error) =>
+          error instanceof ApiError &&
+          error.status === 409 &&
+          error.code === "DUPLICATE_CPF_CNS" &&
+          error.message === "Já existe um paciente com esse CPF/CNS.",
+      )
+    },
+  )
+})
