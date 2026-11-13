@@ -552,25 +552,26 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
 
       try {
         const data = normalizePatient(request.body)
-        if (data.cpf_cns !== undefined) {
-          const cpfCns = normalizePatientIdentifier(data.cpf_cns)
-          if (!cpfCns) {
-            return reply.status(400).send({
-              error: "INVALID_CPF_CNS",
-              message: "Informe um CPF ou CNS válido.",
-            })
-          }
-
-          const existingPatient = await prisma.pacientes.findUnique({
-            where: { id },
-            select: { id: true },
+        const existingPatient = await prisma.pacientes.findUnique({
+          where: { id },
+          select: { cpf_cns: true },
+        })
+        if (!existingPatient) {
+          return reply
+            .status(404)
+            .send({ error: "NOT_FOUND", message: "Paciente não encontrado." })
+        }
+        const cpfCns = normalizePatientIdentifier(
+          data.cpf_cns ?? existingPatient.cpf_cns,
+        )
+        if (!cpfCns) {
+          return reply.status(400).send({
+            error: "INVALID_CPF_CNS",
+            message: "Informe um CPF ou CNS válido.",
           })
-          if (!existingPatient) {
-            return reply
-              .status(404)
-              .send({ error: "NOT_FOUND", message: "Paciente não encontrado." })
-          }
+        }
 
+        if (data.cpf_cns !== undefined) {
           const duplicates = await prisma.$queryRaw<{ id: number }[]>`
             SELECT id FROM "Pacientes"
             WHERE regexp_replace(cpf_cns, '[ .-]', '', 'g') = ${cpfCns}

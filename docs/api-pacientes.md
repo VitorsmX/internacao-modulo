@@ -51,6 +51,8 @@ apenas dígitos. Um identificador inválido retorna `400 INVALID_CPF_CNS`;
 um número já pertencente a outro paciente, mesmo com pontuação diferente,
 retorna `409 DUPLICATE_CPF_CNS`. A edição pela tela envia os três campos e
 exige corrigir identificadores antigos inválidos antes de salvar.
+Se o `PATCH` não incluir `cpf_cns`, a API valida o identificador já salvo e
+rejeita a atualização caso ele seja inválido.
 
 Essa verificação de duplicidade ocorre apenas na atualização. Outros fluxos de
 cadastro e gravações simultâneas não estão protegidos contra identificadores

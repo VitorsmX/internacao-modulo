@@ -11,6 +11,7 @@ Implement with the `tlc-spec-driven` skill and follow its Execute flow and Criti
 **Run api**: `node --import tsx --test --test-reporter=tap backend/tests/patient-edit.test.mjs`
 **Run client**: `node --import tsx --test --test-reporter=tap frontend/tests/api.test.mjs`
 **Run regression**: `node --test --test-reporter=tap backend/tests/auth-schema.test.mjs`
+**Run admissions**: `node --import tsx --test --test-reporter=tap backend/tests/admission-api.test.mjs`
 
 ## Test Coverage Matrix
 
@@ -152,16 +153,16 @@ Proof: run client | `ok 6 - sends all patient fields in an update`
 Proof: walk - save a patient shown in two admissions and inspect both rows.
 
 **C5** - Save refreshes the active filtered paginated list (PATEDIT-05, AC 5).
-Proof: walk - edit a name so it no longer matches an active search and inspect the refreshed results.
+Proof: walk - inspect filtered results after a name change and verify the reload request retains page 2 and active filters.
 
 **C6** - Blank and overlong names or municipalities are rejected (PATEDIT-06, AC 6).
-Proof: run api | `ok 1 - rejects invalid patient field bounds`
+Proof: walk - enter blank and overlong names and municipalities; verify errors and unchanged fixture.
 
 **C7** - Invalid CPF check digits are rejected (PATEDIT-07, AC 7).
-Proof: run identifiers | `ok 1 - validates CPF check digits`
+Proof: walk - enter an invalid CPF; verify the error, retained draft and unchanged fixture.
 
 **C8** - Invalid CNS numbers are rejected (PATEDIT-08, AC 8).
-Proof: run identifiers | `ok 2 - validates definitive and provisional CNS`
+Proof: walk - enter an invalid CNS; verify the error, retained draft and unchanged fixture.
 
 **C9** - A previously invalid identifier must be corrected to save the edit (PATEDIT-09, AC 9).
 Proof: walk - edit an existing invalid identifier, attempt to save without correction, then correct it.
@@ -184,11 +185,35 @@ Proof: run api | `ok 4 - rejects unauthenticated patient updates`
 **C15** - Existing API authentication regression remains green (PATEDIT-14, AC 14).
 Proof: run regression | `ok 5 - existing API retains guard and protected clinical routes`
 
+**C16** - API rejects invalid bounds (PATEDIT-06, AC 6).
+Proof: run api | `ok 1 - rejects invalid patient field bounds`
+
+**C17** - API rejects invalid CPF and CNS (PATEDIT-07, PATEDIT-08, AC 7, AC 8).
+Proof: run api | `ok 5 - rejects invalid CPF and CNS during updates`
+
+**C18** - Partial updates require a valid existing identifier (PATEDIT-09, AC 9).
+Proof: run api | `ok 9 - requires correction of an invalid stored identifier on partial update`
+
+**C19** - Space-formatted CNS is persisted as digits (PATEDIT-13, AC 13).
+Proof: run api | `ok 11 - stores a space-formatted CNS as digits`
+
+**C20** - Space-formatted duplicate CNS returns a conflict message (PATEDIT-10, AC 10).
+Proof: run api | `ok 12 - rejects space-formatted CNS duplicates with an explanatory message`
+
+**C21** - CPF check digits are validated (PATEDIT-07, AC 7).
+Proof: run identifiers | `ok 1 - validates CPF check digits`
+
+**C22** - CNS validation covers official prefixes (PATEDIT-08, AC 8).
+Proof: run identifiers | `ok 2 - validates definitive and provisional CNS`
+
+**C23** - Admission API combines filters with pagination (PATEDIT-05, AC 5).
+Proof: run admissions | `ok 1 - filters admission list by date, clinic, search, and pagination`
+
 ## Handoff
 
 **Settled mid-build:** none.
-**Dispatched:** none.
-**Walked:** P1 - in an isolated browser fixture, opened Pacientes, edited three fields, canceled, rejected invalid and duplicate identifiers and server errors while retaining the draft, disabled a pending save, saved and reloaded two admissions, and verified the active search became empty after a name change. An invalid existing identifier was corrected before save. No real patient record was modified.
+**Dispatched:** independent Verifier at HEAD `43a62a3`, returned FAIL with five findings.
+**Walked:** P1 - in isolated browser fixtures, opened Pacientes, edited three fields, canceled, rejected invalid and duplicate identifiers and server errors while retaining the draft, disabled a pending save, saved and reloaded two admissions, and verified the active search became empty after a name change. An invalid existing identifier was corrected before save. In a separate fixture, blank and overlong names and municipalities displayed errors, as did simulated API errors for an invalid CPF and CNS; each draft remained and fixture values were unchanged. With search `Paciente`, clinic 1, date range 2025-01-01 to 2025-12-31 and page 2, saved a valid name and observed the refreshed fixture row and request containing all filters and page 2. These browser fixtures mock the API; they do not prove live database persistence or filtering. No real patient record was modified.
 
 ## Phase Execution Map
 

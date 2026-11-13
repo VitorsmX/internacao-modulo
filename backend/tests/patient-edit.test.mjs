@@ -32,7 +32,10 @@ function fixture({ failQuery = false } = {}) {
     $queryRaw: async (strings, ...values) => {
       if (failQuery) throw new Error("simulated database failure")
 
-      assert.match(strings.join("?"), /regexp_replace/i)
+      assert.match(
+        strings.join("?"),
+        /^\s*SELECT\s+id\s+FROM\s+"Pacientes"\s+WHERE\s+regexp_replace\(cpf_cns,\s*'\[ \.\-\]',\s*'',\s*'g'\)\s*=\s*\?\s+AND\s+id\s*<>\s*\?\s+LIMIT\s+1\s*$/i,
+      )
 
       const [identifier, id] = values
 
@@ -241,6 +244,61 @@ test("reports database failures without changing the patient", async () => {
     assert.equal(patients[0].nome, "Pessoa A")
 
     assert.equal(patients[0].municipio, "Recife")
+  } finally {
+    await app.close()
+  }
+})
+
+test("requires correction of an invalid stored identifier on partial update", async () => {
+  const { app, patients } = fixture()
+  patients[0].cpf_cns = "legacy-invalid"
+  try {
+    const response = await patch(app, { nome: "Não Salvar" })
+    assert.equal(response.statusCode, 400)
+    assert.equal(response.json().error, "INVALID_CPF_CNS")
+    assert.equal(patients[0].nome, "Pessoa A")
+    assert.equal(patients[0].cpf_cns, "legacy-invalid")
+  } finally {
+    await app.close()
+  }
+})
+
+test("allows a partial update when the stored identifier is valid", async () => {
+  const { app, patients } = fixture()
+  try {
+    const response = await patch(app, { nome: "Nome Atualizado" })
+    assert.equal(response.statusCode, 200)
+    assert.equal(patients[0].nome, "Nome Atualizado")
+    assert.equal(patients[0].cpf_cns, "98765432100")
+  } finally {
+    await app.close()
+  }
+})
+
+test("stores a space-formatted CNS as digits", async () => {
+  const { app, patients } = fixture()
+  try {
+    const response = await patch(app, { cpf_cns: "512 3456 7890 1233" })
+    assert.equal(response.statusCode, 200)
+    assert.equal(response.json().cpf_cns, "512345678901233")
+    assert.equal(patients[0].cpf_cns, "512345678901233")
+  } finally {
+    await app.close()
+  }
+})
+
+test("rejects space-formatted CNS duplicates with an explanatory message", async () => {
+  const { app, patients } = fixture()
+  patients[1].cpf_cns = "512 3456 7890 1233"
+  try {
+    const response = await patch(app, { cpf_cns: "512345678901233" })
+    assert.equal(response.statusCode, 409)
+    assert.equal(response.json().error, "DUPLICATE_CPF_CNS")
+    assert.equal(
+      response.json().message,
+      "Já existe um paciente com esse CPF/CNS.",
+    )
+    assert.equal(patients[0].cpf_cns, "98765432100")
   } finally {
     await app.close()
   }
