@@ -1,6 +1,6 @@
 # Controle de Internações
 
-Aplicação React/Vite para acompanhar internações, com uma API Fastify e persistência PostgreSQL/Prisma. **No estado atual, a interface é uma demonstração independente:** ela usa dados locais em memória e não consome a API nem grava no banco. O banco é acessado pela API e pelo importador, não diretamente pela interface.
+Aplicação React/Vite para acompanhar internações, com API Fastify e persistência PostgreSQL/Prisma. As telas Painel, Pacientes e Cadastro consultam e gravam dados pela API; o navegador chama `/api` no mesmo servidor Vite, sem receber o token da API. As listas de município e CID em Opções continuam locais e não persistentes.
 
 ## Início rápido
 
@@ -11,7 +11,7 @@ pnpm install
 Copy-Item .env.example .env
 ```
 
-Configure `DATABASE_URL` no `.env`. Para iniciar a API, configure também `API_BEARER_TOKEN` com um segredo aleatório de pelo menos 32 bytes. Não use dados ou credenciais de produção em ambiente local.
+Configure `DATABASE_URL` no `.env`. Para iniciar a API, configure também `API_BEARER_TOKEN` com um segredo aleatório de pelo menos 32 bytes. O Vite usa esse token no proxy local para autenticar as chamadas à API; ele é adicionado no servidor, não no código enviado ao navegador. Não use dados ou credenciais de produção em ambiente local.
 
 Em terminais separados:
 
@@ -20,7 +20,7 @@ pnpm dev:api
 pnpm dev
 ```
 
-O Vite abre na porta `8443` por padrão. A API escuta em `127.0.0.1:3001`. Os passos de banco, importação, testes e os limites da aplicação estão em [docs/sistema.md](docs/sistema.md).
+O Vite abre em `127.0.0.1:8443` por padrão e encaminha `/api` para a API, que escuta em `127.0.0.1:3001`. Esse proxy autenticado está restrito ao desenvolvimento local e não é autenticação de produção. Não exponha os servidores de desenvolvimento; um ambiente de produção exige uma estratégia própria de autenticação e implantação. Os passos de banco, importação, testes e os limites da aplicação estão em [docs/sistema.md](docs/sistema.md).
 
 ## Documentação
 
