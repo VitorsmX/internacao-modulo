@@ -130,8 +130,8 @@ T1 → T2 → T3 → T4 → T5
 
 **Done when**:
 
-- [ ] The API guide accurately describes the revised patient update behavior and its limits.
-- [ ] Document review and build pass without changing other guides or migrations.
+- [x] The API guide accurately describes the revised patient update behavior and its limits.
+- [x] Document review and build pass without changing other guides or migrations.
 
 **Tests**: none - documentation-only
 **Gate**: build

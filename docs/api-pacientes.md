@@ -45,6 +45,17 @@ Envie `Authorization: Bearer <API_BEARER_TOKEN>` em todas as rotas `/api`.
 - `DELETE /api/patients/:id` — exclui somente se não houver internações
   vinculadas; caso contrário retorna `409`.
 
+Ao enviar `cpf_cns` no `PATCH`, a API valida os dígitos verificadores de CPF
+ou CNS, aceita CPF com pontuação convencional ou CNS com espaços e salva
+apenas dígitos. Um identificador inválido retorna `400 INVALID_CPF_CNS`;
+um número já pertencente a outro paciente, mesmo com pontuação diferente,
+retorna `409 DUPLICATE_CPF_CNS`. A edição pela tela envia os três campos e
+exige corrigir identificadores antigos inválidos antes de salvar.
+
+Essa verificação de duplicidade ocorre apenas na atualização. Outros fluxos de
+cadastro e gravações simultâneas não estão protegidos contra identificadores
+equivalentes com formatação diferente.
+
 ### Clínicas
 
 - `GET /api/clinics?page=1&pageSize=25&search=termo` — lista clínicas e a
