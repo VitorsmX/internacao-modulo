@@ -110,11 +110,11 @@ T1 → T2 → T3 → T4 → T5
 
 **Done when**:
 
-- [ ] Inline edit initializes all three fields, cancel restores saved values, and pending saves cannot be repeated.
-- [ ] Successful saves update all visible rows for the patient and reload the current filtered list from the API.
-- [ ] Invalid inputs and API failures show an error and retain the draft without presenting it as persisted.
-- [ ] Browser walk exercises each control, multiple admissions, active search, invalid identifiers, duplicate conflict and a failed save with isolated fixtures.
-- [ ] Full gate and build pass.
+- [x] Inline edit initializes all three fields, cancel restores saved values, and pending saves cannot be repeated.
+- [x] Successful saves update all visible rows for the patient and reload the current filtered list from the API.
+- [x] Invalid inputs and API failures show an error and retain the draft without presenting it as persisted.
+- [x] Browser walk exercises each control, multiple admissions, active search, invalid identifiers, duplicate conflict and a failed save with isolated fixtures.
+- [x] Full gate and build pass.
 
 **Tests**: e2e browser walk
 **Gate**: full
@@ -188,7 +188,7 @@ Proof: run regression | `ok 5 - existing API retains guard and protected clinica
 
 **Settled mid-build**: none.
 **Dispatched**: none.
-**Walked**: none.
+**Walked**: P1 - in an isolated browser fixture, opened Pacientes, edited three fields, canceled, rejected invalid and duplicate identifiers and server errors while retaining the draft, disabled a pending save, saved and reloaded two admissions, and verified the active search became empty after a name change. An invalid existing identifier was corrected before save. No real patient record was modified.
 
 ## Phase Execution Map
 

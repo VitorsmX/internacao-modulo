@@ -39,9 +39,9 @@ export default function Pacientes() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
-  const [editingPatientId, setEditingPatientId] = useState<number | null>(null)
-  const [draftName, setDraftName] = useState('')
-  const [savingName, setSavingName] = useState(false)
+  const [editingAdmissionId, setEditingAdmissionId] = useState<number | null>(null)
+  const [draft, setDraft] = useState({ nome: '', cpf_cns: '', municipio: '' })
+  const [savingPatient, setSavingPatient] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [reload, setReload] = useState(0)
 
@@ -98,16 +98,27 @@ export default function Pacientes() {
     setPage(1)
   }
 
-  async function saveName(patientId: number) {
-    const nome = draftName.trim()
-    if (!nome) {
-      setActionError('O nome do paciente não pode ficar vazio.')
+  async function savePatient(patientId: number) {
+    if (savingPatient) return
+    const nome = draft.nome.trim()
+    const cpf_cns = draft.cpf_cns.trim()
+    const municipio = draft.municipio.trim()
+    if (!nome || nome.length > 200) {
+      setActionError('O nome deve ter de 1 a 200 caracteres.')
       return
     }
-    setSavingName(true)
+    if (!municipio || municipio.length > 120) {
+      setActionError('O município deve ter de 1 a 120 caracteres.')
+      return
+    }
+    if (!cpf_cns || cpf_cns.length > 20) {
+      setActionError('Informe um CPF ou CNS válido.')
+      return
+    }
+    setSavingPatient(true)
     setActionError('')
     try {
-      const savedPatient = await updatePatient(patientId, { nome })
+      const savedPatient = await updatePatient(patientId, { nome, cpf_cns, municipio })
       setAdmissions((current) =>
         current.map((admission) =>
           admission.paciente_id === patientId
@@ -115,11 +126,12 @@ export default function Pacientes() {
             : admission,
         ),
       )
-      setEditingPatientId(null)
+      setEditingAdmissionId(null)
+      setReload((value) => value + 1)
     } catch (cause) {
-      setActionError(`Não foi possível salvar o nome. ${errorText(cause)}`)
+      setActionError(`Não foi possível salvar os dados do paciente. ${errorText(cause)}`)
     } finally {
-      setSavingName(false)
+      setSavingPatient(false)
     }
   }
 
@@ -142,8 +154,12 @@ export default function Pacientes() {
   }
 
   function beginEdit(admission: Admission) {
-    setEditingPatientId(admission.paciente_id)
-    setDraftName(admission.paciente.nome)
+    setEditingAdmissionId(admission.id)
+    setDraft({
+      nome: admission.paciente.nome,
+      cpf_cns: admission.paciente.cpf_cns,
+      municipio: admission.paciente.municipio,
+    })
     setActionError('')
   }
 
@@ -206,22 +222,40 @@ export default function Pacientes() {
             {admissions.map((admission) => (
               <tr key={admission.id} className="hover:bg-slate-50/60">
                 <td className="px-4 py-3 font-medium">
-                  {editingPatientId === admission.paciente_id ? (
+                  {editingAdmissionId === admission.id ? (
                     <Input
                       autoFocus
                       aria-label={`Nome de ${admission.paciente.nome}`}
-                      value={draftName}
-                      disabled={savingName}
-                      onChange={(event) => setDraftName(event.target.value)}
+                      value={draft.nome}
+                      disabled={savingPatient}
+                      onChange={(event) => setDraft((current) => ({ ...current, nome: event.target.value }))}
                       onKeyDown={(event) => {
-                        if (event.key === 'Enter') void saveName(admission.paciente_id)
-                        if (event.key === 'Escape') setEditingPatientId(null)
+                        if (event.key === 'Enter') void savePatient(admission.paciente_id)
+                        if (event.key === 'Escape' && !savingPatient) setEditingAdmissionId(null)
                       }}
                     />
                   ) : admission.paciente.nome}
                 </td>
-                <td className="px-4 py-3 text-slate-600 tabular-nums">{admission.paciente.cpf_cns}</td>
-                <td className="px-4 py-3 text-slate-600">{admission.paciente.municipio}</td>
+                <td className="px-4 py-3 text-slate-600 tabular-nums">
+                  {editingAdmissionId === admission.id ? (
+                    <Input
+                      aria-label={`CPF / CNS de ${admission.paciente.nome}`}
+                      value={draft.cpf_cns}
+                      disabled={savingPatient}
+                      onChange={(event) => setDraft((current) => ({ ...current, cpf_cns: event.target.value }))}
+                    />
+                  ) : admission.paciente.cpf_cns}
+                </td>
+                <td className="px-4 py-3 text-slate-600">
+                  {editingAdmissionId === admission.id ? (
+                    <Input
+                      aria-label={`Município de ${admission.paciente.nome}`}
+                      value={draft.municipio}
+                      disabled={savingPatient}
+                      onChange={(event) => setDraft((current) => ({ ...current, municipio: event.target.value }))}
+                    />
+                  ) : admission.paciente.municipio}
+                </td>
                 <td className="px-4 py-3"><Badge className={clinicBadge(admission.clinica.nome)}>{admission.clinica.nome}</Badge></td>
                 <td className="px-4 py-3 text-slate-600 tabular-nums">{displayDate(admission.data_internacao)}</td>
                 <td className="px-4 py-3 text-slate-600 tabular-nums">{displayDate(admission.data_alta)}</td>
@@ -229,17 +263,17 @@ export default function Pacientes() {
                 <td className="px-4 py-3"><Badge className={admission.status === 'Alta' ? 'bg-emerald-50 text-emerald-700' : 'bg-sky-50 text-sky-700'}>{admission.status}</Badge></td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-1">
-                    {editingPatientId === admission.paciente_id ? (
+                    {editingAdmissionId === admission.id ? (
                       <>
-                        <button aria-label={`Salvar nome de ${admission.paciente.nome}`} disabled={savingName} onClick={() => void saveName(admission.paciente_id)} className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed">
+                        <button aria-label={`Salvar dados de ${admission.paciente.nome}`} disabled={savingPatient} onClick={() => void savePatient(admission.paciente_id)} className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed">
                           <Save size={16} />
                         </button>
-                        <button aria-label="Cancelar edição" disabled={savingName} onClick={() => setEditingPatientId(null)} className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+                        <button aria-label="Cancelar edição" disabled={savingPatient} onClick={() => { setEditingAdmissionId(null); setActionError('') }} className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900">
                           <X size={16} />
                         </button>
                       </>
                     ) : (
-                      <button aria-label={`Editar ${admission.paciente.nome}`} onClick={() => beginEdit(admission)} className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+                      <button aria-label={`Editar ${admission.paciente.nome}`} disabled={savingPatient} onClick={() => beginEdit(admission)} className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed">
                         <Pencil size={16} />
                       </button>
                     )}
