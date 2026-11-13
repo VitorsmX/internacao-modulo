@@ -170,10 +170,10 @@ T8 → T9 → T10 → T11
 
 **Done when**:
 
-- [ ] The proxy forwards the configured credential only in the server-side request.
-- [ ] Authenticated proxy mode binds Vite to `127.0.0.1`; missing token never produces an authenticated success.
-- [ ] A build with a unique dummy token confirms that the value is absent from emitted assets and client defines.
-- [ ] `Run proxy` passes with at least 5 named tests; the build gate passes.
+- [x] The proxy forwards the configured credential only in the server-side request.
+- [x] Authenticated proxy mode binds Vite to `127.0.0.1`; missing token never produces an authenticated success.
+- [x] A build with a unique dummy token confirms that the value is absent from emitted assets and client defines.
+- [x] `Run proxy` passes with at least 5 named tests; the build gate passes.
 
 **Tests**: integration
 **Gate**: quick

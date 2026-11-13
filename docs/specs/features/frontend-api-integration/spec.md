@@ -137,10 +137,10 @@ code.
 | FEAPI-18 | P1: Register and update supported records | Tasks | Approved |
 | FEAPI-19 | P1: Register and update supported records | Tasks | Approved |
 | FEAPI-20 | P1: Register and update supported records | Tasks | Approved |
-| FEAPI-21 | P2: Keep development authentication server-side | Tasks | Approved |
-| FEAPI-22 | P2: Keep development authentication server-side | Tasks | Approved |
-| FEAPI-23 | P2: Keep development authentication server-side | Tasks | Approved |
-| FEAPI-24 | P2: Keep development authentication server-side | Tasks | Approved |
+| FEAPI-21 | P2: Keep development authentication server-side | Tasks | Implemented (T4) |
+| FEAPI-22 | P2: Keep development authentication server-side | Tasks | Implemented (T4) |
+| FEAPI-23 | P2: Keep development authentication server-side | Tasks | Implemented (T4) |
+| FEAPI-24 | P2: Keep development authentication server-side | Tasks | Implemented (T4) |
 | FEAPI-25 | P2: Keep development authentication server-side | Tasks | Approved |
 
 **Coverage**: 25 total, 25 mapped to tasks, 0 unmapped; Design and Tasks approved.
