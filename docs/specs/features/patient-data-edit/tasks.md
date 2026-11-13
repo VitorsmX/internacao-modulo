@@ -186,9 +186,9 @@ Proof: run regression | `ok 5 - existing API retains guard and protected clinica
 
 ## Handoff
 
-**Settled mid-build**: none.
-**Dispatched**: none.
-**Walked**: P1 - in an isolated browser fixture, opened Pacientes, edited three fields, canceled, rejected invalid and duplicate identifiers and server errors while retaining the draft, disabled a pending save, saved and reloaded two admissions, and verified the active search became empty after a name change. An invalid existing identifier was corrected before save. No real patient record was modified.
+**Settled mid-build:** none.
+**Dispatched:** none.
+**Walked:** P1 - in an isolated browser fixture, opened Pacientes, edited three fields, canceled, rejected invalid and duplicate identifiers and server errors while retaining the draft, disabled a pending save, saved and reloaded two admissions, and verified the active search became empty after a name change. An invalid existing identifier was corrected before save. No real patient record was modified.
 
 ## Phase Execution Map
 
