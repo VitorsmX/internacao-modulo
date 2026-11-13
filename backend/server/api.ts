@@ -4,29 +4,12 @@ import { PrismaPg } from "@prisma/adapter-pg"
 
 import Fastify, { type FastifyError } from "fastify"
 
+import { resolve } from "node:path"
+import { pathToFileURL } from "node:url"
+
 import "dotenv/config"
 
 import { PrismaClient } from "../generated/prisma/client"
-
-const connectionString = process.env.DATABASE_URL
-
-const apiToken = process.env.API_BEARER_TOKEN
-
-if (!connectionString) {
-  throw new Error("DATABASE_URL não foi definida.")
-}
-
-if (!apiToken || Buffer.byteLength(apiToken) < 32) {
-  throw new Error("API_BEARER_TOKEN deve ter pelo menos 32 bytes.")
-}
-
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString }),
-})
-
-const app = Fastify({ logger: false, bodyLimit: 16 * 1024 })
-
-const tokenBuffer = Buffer.from(apiToken)
 
 type PatientInput = {
   nome: string
@@ -64,8 +47,16 @@ type AdmissionQuery = PatientQuery & {
   status?: AdmissionStatus
   paciente_id?: number
   clinica_id?: number
+  data_internacao_gte?: string
+  data_internacao_lte?: string
 }
 type AdmissionParams = { id: string }
+
+type ApiPrisma = Pick<PrismaClient, "pacientes" | "clinicas" | "internacoes">
+interface ClinicStatusCounts {
+  internado: number
+  alta: number
+}
 
 const patientFields = {
   nome: { type: "string", minLength: 1, maxLength: 200, pattern: "\\S" },
@@ -137,7 +128,10 @@ const admissionSelect = {
 
 class InputError extends Error {}
 
-function isAuthorized(authorization: string | undefined): boolean {
+function isAuthorized(
+  authorization: string | undefined,
+  tokenBuffer: Buffer,
+): boolean {
   if (!authorization?.startsWith("Bearer ")) return false
 
   const provided = Buffer.from(authorization.slice("Bearer ".length))
@@ -216,6 +210,51 @@ function validateAdmissionDates(
   return undefined
 }
 
+function admissionWhere(query: AdmissionQuery) {
+  const dateStart = parseIsoDate(
+    query.data_internacao_gte,
+    "data_internacao_gte",
+  )
+  const dateEnd = parseIsoDate(query.data_internacao_lte, "data_internacao_lte")
+  if (dateStart && dateEnd && dateStart > dateEnd) {
+    throw new InputError(
+      "data_internacao_gte não pode ser posterior a data_internacao_lte.",
+    )
+  }
+
+  const search = query.search?.trim()
+  return {
+    ...(query.status ? { status: query.status } : {}),
+    ...(query.paciente_id ? { paciente_id: query.paciente_id } : {}),
+    ...(query.clinica_id ? { clinica_id: query.clinica_id } : {}),
+    ...(dateStart || dateEnd
+      ? {
+          data_internacao: {
+            ...(dateStart ? { gte: dateStart } : {}),
+            ...(dateEnd ? { lte: dateEnd } : {}),
+          },
+        }
+      : {}),
+    ...(search
+      ? {
+          paciente: {
+            is: {
+              OR: [
+                { nome: { contains: search, mode: "insensitive" as const } },
+                {
+                  cpf_cns: {
+                    contains: search,
+                    mode: "insensitive" as const,
+                  },
+                },
+              ],
+            },
+          },
+        }
+      : {}),
+  }
+}
+
 function paginationSchema(properties: Record<string, object>) {
   return {
     type: "object",
@@ -229,314 +268,177 @@ function paginationSchema(properties: Record<string, object>) {
   } as const
 }
 
-app.addHook("onRequest", async (request, reply) => {
-  if (request.routeOptions.url === "/health") return
+export function createApiApp(prisma: ApiPrisma, apiToken: string) {
+  const app = Fastify({ logger: false, bodyLimit: 16 * 1024 })
+  const tokenBuffer = Buffer.from(apiToken)
 
-  if (!isAuthorized(request.headers.authorization)) {
-    return reply
+  app.addHook("onRequest", async (request, reply) => {
+    if (request.routeOptions.url === "/health") return
 
-      .header("WWW-Authenticate", "Bearer")
+    if (!isAuthorized(request.headers.authorization, tokenBuffer)) {
+      return reply
 
-      .status(401)
+        .header("WWW-Authenticate", "Bearer")
 
-      .send({
-        error: "UNAUTHORIZED",
-        message: "Token Bearer inválido ou ausente.",
+        .status(401)
+
+        .send({
+          error: "UNAUTHORIZED",
+          message: "Token Bearer inválido ou ausente.",
+        })
+    }
+  })
+
+  app.setErrorHandler((error: FastifyError, _request, reply) => {
+    if (error instanceof InputError) {
+      return reply.status(400).send({
+        error: "INVALID_ADMISSION",
+        message: error.message,
       })
-  }
-})
+    }
 
-app.setErrorHandler((error: FastifyError, _request, reply) => {
-  if (error instanceof InputError) {
-    return reply.status(400).send({
-      error: "INVALID_ADMISSION",
-      message: error.message,
-    })
-  }
+    if (error.validation) {
+      console.warn(
+        "Requisição rejeitada pela validação:",
 
-  if (error.validation) {
-    console.warn(
-      "Requisição rejeitada pela validação:",
+        error.validation.map(({ instancePath, keyword, message }) => ({
+          instancePath,
 
-      error.validation.map(({ instancePath, keyword, message }) => ({
-        instancePath,
+          keyword,
 
-        keyword,
+          message,
+        })),
+      )
 
-        message,
-      })),
+      return reply.status(400).send({
+        error: "VALIDATION_ERROR",
+
+        message: "Os parâmetros ou dados enviados são inválidos.",
+      })
+    }
+
+    console.error(
+      "Falha interna na API:",
+      prismaErrorCode(error),
+      error.message,
     )
 
-    return reply.status(400).send({
-      error: "VALIDATION_ERROR",
+    return reply.status(500).send({
+      error: "INTERNAL_ERROR",
 
-      message: "Os parâmetros ou dados enviados são inválidos.",
+      message: "Erro interno ao processar a solicitação.",
     })
-  }
-
-  console.error("Falha interna na API:", prismaErrorCode(error), error.message)
-
-  return reply.status(500).send({
-    error: "INTERNAL_ERROR",
-
-    message: "Erro interno ao processar a solicitação.",
   })
-})
 
-app.get("/health", async () => ({ status: "ok" }))
+  app.get("/health", async () => ({ status: "ok" }))
 
-app.get<{ Querystring: PatientQuery }>(
-  "/api/patients",
+  app.get<{ Querystring: PatientQuery }>(
+    "/api/patients",
 
-  {
-    schema: {
-      querystring: {
-        type: "object",
+    {
+      schema: {
+        querystring: {
+          type: "object",
 
-        additionalProperties: false,
+          additionalProperties: false,
 
-        properties: {
-          page: { type: "integer", minimum: 1, maximum: 1000000, default: 1 },
+          properties: {
+            page: { type: "integer", minimum: 1, maximum: 1000000, default: 1 },
 
-          pageSize: { type: "integer", minimum: 1, maximum: 100, default: 25 },
+            pageSize: {
+              type: "integer",
+              minimum: 1,
+              maximum: 100,
+              default: 25,
+            },
 
-          search: { type: "string", maxLength: 120 },
+            search: { type: "string", maxLength: 120 },
+          },
         },
       },
     },
-  },
 
-  async (request) => {
-    const page = request.query.page ?? 1
+    async (request) => {
+      const page = request.query.page ?? 1
 
-    const pageSize = request.query.pageSize ?? 25
+      const pageSize = request.query.pageSize ?? 25
 
-    const search = request.query.search?.trim()
+      const search = request.query.search?.trim()
 
-    const where = search
-      ? {
-          OR: [
-            { nome: { contains: search, mode: "insensitive" as const } },
+      const where = search
+        ? {
+            OR: [
+              { nome: { contains: search, mode: "insensitive" as const } },
 
-            { cpf_cns: { contains: search, mode: "insensitive" as const } },
+              { cpf_cns: { contains: search, mode: "insensitive" as const } },
 
-            { municipio: { contains: search, mode: "insensitive" as const } },
-          ],
-        }
-      : undefined
+              { municipio: { contains: search, mode: "insensitive" as const } },
+            ],
+          }
+        : undefined
 
-    const [total, data] = await Promise.all([
-      prisma.pacientes.count({ where }),
+      const [total, data] = await Promise.all([
+        prisma.pacientes.count({ where }),
 
-      prisma.pacientes.findMany({
-        where,
+        prisma.pacientes.findMany({
+          where,
 
-        select: patientSelect,
+          select: patientSelect,
 
-        orderBy: { nome: "asc" },
+          orderBy: { nome: "asc" },
 
-        skip: (page - 1) * pageSize,
+          skip: (page - 1) * pageSize,
 
-        take: pageSize,
-      }),
-    ])
+          take: pageSize,
+        }),
+      ])
 
-    return {
-      data,
+      return {
+        data,
 
-      pagination: {
-        page,
+        pagination: {
+          page,
 
-        pageSize,
+          pageSize,
 
-        total,
+          total,
 
-        totalPages: Math.ceil(total / pageSize),
-      },
-    }
-  },
-)
-
-app.get<{ Params: PatientParams }>(
-  "/api/patients/:id",
-
-  {
-    schema: {
-      params: {
-        type: "object",
-
-        required: ["id"],
-
-        properties: {
-          id: { type: "string", pattern: "^[1-9][0-9]*$", maxLength: 10 },
+          totalPages: Math.ceil(total / pageSize),
         },
-      },
-    },
-  },
-
-  async (request, reply) => {
-    const id = Number(request.params.id)
-
-    if (!Number.isSafeInteger(id)) {
-      return reply
-        .status(400)
-        .send({ error: "INVALID_ID", message: "ID inválido." })
-    }
-
-    const patient = await prisma.pacientes.findUnique({
-      where: { id },
-
-      select: patientSelect,
-    })
-
-    if (!patient) {
-      return reply
-        .status(404)
-        .send({ error: "NOT_FOUND", message: "Paciente não encontrado." })
-    }
-
-    return patient
-  },
-)
-
-app.post<{ Body: PatientInput }>(
-  "/api/patients",
-
-  {
-    schema: {
-      body: {
-        type: "object",
-
-        additionalProperties: false,
-
-        required: ["nome", "cpf_cns", "municipio"],
-
-        properties: patientFields,
-      },
-    },
-  },
-
-  async (request, reply) => {
-    try {
-      const patient = await prisma.pacientes.create({
-        data: normalizePatient(request.body),
-
-        select: patientSelect,
-      })
-
-      return reply.status(201).send(patient)
-    } catch (error) {
-      if (prismaErrorCode(error) === "P2002") {
-        return reply.status(409).send({
-          error: "DUPLICATE_CPF_CNS",
-
-          message: "Já existe um paciente com esse CPF/CNS.",
-        })
       }
+    },
+  )
 
-      throw error
-    }
-  },
-)
+  app.get<{ Params: PatientParams }>(
+    "/api/patients/:id",
 
-app.patch<{
-  Params: PatientParams
-  Body: PatientPatch
-}>(
-  "/api/patients/:id",
+    {
+      schema: {
+        params: {
+          type: "object",
 
-  {
-    schema: {
-      params: {
-        type: "object",
+          required: ["id"],
 
-        required: ["id"],
-
-        properties: {
-          id: { type: "string", pattern: "^[1-9][0-9]*$", maxLength: 10 },
+          properties: {
+            id: { type: "string", pattern: "^[1-9][0-9]*$", maxLength: 10 },
+          },
         },
       },
-
-      body: {
-        type: "object",
-
-        additionalProperties: false,
-
-        minProperties: 1,
-
-        properties: patientFields,
-      },
     },
-  },
 
-  async (request, reply) => {
-    const id = Number(request.params.id)
+    async (request, reply) => {
+      const id = Number(request.params.id)
 
-    if (!Number.isSafeInteger(id)) {
-      return reply
-        .status(400)
-        .send({ error: "INVALID_ID", message: "ID inválido." })
-    }
-
-    try {
-      return await prisma.pacientes.update({
-        where: { id },
-
-        data: normalizePatient(request.body),
-
-        select: patientSelect,
-      })
-    } catch (error) {
-      if (prismaErrorCode(error) === "P2025") {
+      if (!Number.isSafeInteger(id)) {
         return reply
-          .status(404)
-          .send({ error: "NOT_FOUND", message: "Paciente não encontrado." })
+          .status(400)
+          .send({ error: "INVALID_ID", message: "ID inválido." })
       }
 
-      if (prismaErrorCode(error) === "P2002") {
-        return reply.status(409).send({
-          error: "DUPLICATE_CPF_CNS",
-
-          message: "Já existe um paciente com esse CPF/CNS.",
-        })
-      }
-
-      throw error
-    }
-  },
-)
-
-app.delete<{ Params: PatientParams }>(
-  "/api/patients/:id",
-
-  {
-    schema: {
-      params: {
-        type: "object",
-
-        required: ["id"],
-
-        properties: {
-          id: { type: "string", pattern: "^[1-9][0-9]*$", maxLength: 10 },
-        },
-      },
-    },
-  },
-
-  async (request, reply) => {
-    const id = Number(request.params.id)
-
-    if (!Number.isSafeInteger(id)) {
-      return reply
-        .status(400)
-        .send({ error: "INVALID_ID", message: "ID inválido." })
-    }
-
-    try {
       const patient = await prisma.pacientes.findUnique({
         where: { id },
 
-        select: { id: true, _count: { select: { internacoes: true } } },
+        select: patientSelect,
       })
 
       if (!patient) {
@@ -545,470 +447,688 @@ app.delete<{ Params: PatientParams }>(
           .send({ error: "NOT_FOUND", message: "Paciente não encontrado." })
       }
 
-      if (patient._count.internacoes > 0) {
-        return reply.status(409).send({
-          error: "PATIENT_HAS_ADMISSIONS",
-
-          message:
-            "Não é possível excluir um paciente com internações registradas.",
-        })
-      }
-
-      await prisma.pacientes.delete({ where: { id } })
-
-      return reply.status(204).send()
-    } catch (error) {
-      if (prismaErrorCode(error) === "P2003") {
-        return reply.status(409).send({
-          error: "PATIENT_HAS_ADMISSIONS",
-
-          message:
-            "Não é possível excluir um paciente com internações registradas.",
-        })
-      }
-
-      throw error
-    }
-  },
-)
-
-app.get<{ Querystring: ClinicQuery }>(
-  "/api/clinics",
-  {
-    schema: {
-      querystring: paginationSchema({}),
+      return patient
     },
-  },
-  async (request) => {
-    const page = request.query.page ?? 1
-    const pageSize = request.query.pageSize ?? 25
-    const search = request.query.search?.trim()
-    const where = search
-      ? { nome: { contains: search, mode: "insensitive" as const } }
-      : undefined
-    const [total, data] = await Promise.all([
-      prisma.clinicas.count({ where }),
-      prisma.clinicas.findMany({
-        where,
-        select: clinicSelect,
-        orderBy: { nome: "asc" },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
-    ])
+  )
 
-    return {
-      data,
-      pagination: {
-        page,
-        pageSize,
-        total,
-        totalPages: Math.ceil(total / pageSize),
-      },
-    }
-  },
-)
+  app.post<{ Body: PatientInput }>(
+    "/api/patients",
 
-app.get<{ Params: ClinicParams }>(
-  "/api/clinics/:id",
-  { schema: { params: idParamSchema } },
-  async (request, reply) => {
-    const id = Number(request.params.id)
-    if (!Number.isSafeInteger(id)) {
-      return reply
-        .status(400)
-        .send({ error: "INVALID_ID", message: "ID inválido." })
-    }
+    {
+      schema: {
+        body: {
+          type: "object",
 
-    const clinic = await prisma.clinicas.findUnique({
-      where: { id },
-      select: clinicSelect,
-    })
-    if (!clinic) {
-      return reply
-        .status(404)
-        .send({ error: "NOT_FOUND", message: "Clínica não encontrada." })
-    }
-    return clinic
-  },
-)
+          additionalProperties: false,
 
-app.post<{ Body: ClinicInput }>(
-  "/api/clinics",
-  {
-    schema: {
-      body: {
-        type: "object",
-        additionalProperties: false,
-        required: ["nome"],
-        properties: clinicFields,
+          required: ["nome", "cpf_cns", "municipio"],
+
+          properties: patientFields,
+        },
       },
     },
-  },
-  async (request, reply) => {
-    try {
-      const clinic = await prisma.clinicas.create({
-        data: { nome: request.body.nome.trim() },
-        select: clinicSelect,
-      })
-      return reply.status(201).send(clinic)
-    } catch (error) {
-      if (prismaErrorCode(error) === "P2002") {
-        return reply.status(409).send({
-          error: "DUPLICATE_CLINIC",
-          message: "Já existe uma clínica com esse nome.",
-        })
-      }
-      throw error
-    }
-  },
-)
 
-app.patch<{
-  Params: ClinicParams
-  Body: ClinicInput
-}>(
-  "/api/clinics/:id",
-  {
-    schema: {
-      params: idParamSchema,
-      body: {
-        type: "object",
-        additionalProperties: false,
-        minProperties: 1,
-        required: ["nome"],
-        properties: clinicFields,
+    async (request, reply) => {
+      try {
+        const patient = await prisma.pacientes.create({
+          data: normalizePatient(request.body),
+
+          select: patientSelect,
+        })
+
+        return reply.status(201).send(patient)
+      } catch (error) {
+        if (prismaErrorCode(error) === "P2002") {
+          return reply.status(409).send({
+            error: "DUPLICATE_CPF_CNS",
+
+            message: "Já existe um paciente com esse CPF/CNS.",
+          })
+        }
+
+        throw error
+      }
+    },
+  )
+
+  app.patch<{
+    Params: PatientParams
+    Body: PatientPatch
+  }>(
+    "/api/patients/:id",
+
+    {
+      schema: {
+        params: {
+          type: "object",
+
+          required: ["id"],
+
+          properties: {
+            id: { type: "string", pattern: "^[1-9][0-9]*$", maxLength: 10 },
+          },
+        },
+
+        body: {
+          type: "object",
+
+          additionalProperties: false,
+
+          minProperties: 1,
+
+          properties: patientFields,
+        },
       },
     },
-  },
-  async (request, reply) => {
-    const id = Number(request.params.id)
-    if (!Number.isSafeInteger(id)) {
-      return reply
-        .status(400)
-        .send({ error: "INVALID_ID", message: "ID inválido." })
-    }
 
-    try {
-      return await prisma.clinicas.update({
-        where: { id },
-        data: { nome: request.body.nome.trim() },
-        select: clinicSelect,
-      })
-    } catch (error) {
-      if (prismaErrorCode(error) === "P2025") {
+    async (request, reply) => {
+      const id = Number(request.params.id)
+
+      if (!Number.isSafeInteger(id)) {
         return reply
-          .status(404)
-          .send({ error: "NOT_FOUND", message: "Clínica não encontrada." })
+          .status(400)
+          .send({ error: "INVALID_ID", message: "ID inválido." })
       }
-      if (prismaErrorCode(error) === "P2002") {
-        return reply.status(409).send({
-          error: "DUPLICATE_CLINIC",
-          message: "Já existe uma clínica com esse nome.",
+
+      try {
+        return await prisma.pacientes.update({
+          where: { id },
+
+          data: normalizePatient(request.body),
+
+          select: patientSelect,
         })
+      } catch (error) {
+        if (prismaErrorCode(error) === "P2025") {
+          return reply
+            .status(404)
+            .send({ error: "NOT_FOUND", message: "Paciente não encontrado." })
+        }
+
+        if (prismaErrorCode(error) === "P2002") {
+          return reply.status(409).send({
+            error: "DUPLICATE_CPF_CNS",
+
+            message: "Já existe um paciente com esse CPF/CNS.",
+          })
+        }
+
+        throw error
       }
-      throw error
-    }
-  },
-)
+    },
+  )
 
-app.delete<{ Params: ClinicParams }>(
-  "/api/clinics/:id",
-  { schema: { params: idParamSchema } },
-  async (request, reply) => {
-    const id = Number(request.params.id)
-    if (!Number.isSafeInteger(id)) {
-      return reply
-        .status(400)
-        .send({ error: "INVALID_ID", message: "ID inválido." })
-    }
+  app.delete<{ Params: PatientParams }>(
+    "/api/patients/:id",
 
-    try {
+    {
+      schema: {
+        params: {
+          type: "object",
+
+          required: ["id"],
+
+          properties: {
+            id: { type: "string", pattern: "^[1-9][0-9]*$", maxLength: 10 },
+          },
+        },
+      },
+    },
+
+    async (request, reply) => {
+      const id = Number(request.params.id)
+
+      if (!Number.isSafeInteger(id)) {
+        return reply
+          .status(400)
+          .send({ error: "INVALID_ID", message: "ID inválido." })
+      }
+
+      try {
+        const patient = await prisma.pacientes.findUnique({
+          where: { id },
+
+          select: { id: true, _count: { select: { internacoes: true } } },
+        })
+
+        if (!patient) {
+          return reply
+            .status(404)
+            .send({ error: "NOT_FOUND", message: "Paciente não encontrado." })
+        }
+
+        if (patient._count.internacoes > 0) {
+          return reply.status(409).send({
+            error: "PATIENT_HAS_ADMISSIONS",
+
+            message:
+              "Não é possível excluir um paciente com internações registradas.",
+          })
+        }
+
+        await prisma.pacientes.delete({ where: { id } })
+
+        return reply.status(204).send()
+      } catch (error) {
+        if (prismaErrorCode(error) === "P2003") {
+          return reply.status(409).send({
+            error: "PATIENT_HAS_ADMISSIONS",
+
+            message:
+              "Não é possível excluir um paciente com internações registradas.",
+          })
+        }
+
+        throw error
+      }
+    },
+  )
+
+  app.get<{ Querystring: ClinicQuery }>(
+    "/api/clinics",
+    {
+      schema: {
+        querystring: paginationSchema({}),
+      },
+    },
+    async (request) => {
+      const page = request.query.page ?? 1
+      const pageSize = request.query.pageSize ?? 25
+      const search = request.query.search?.trim()
+      const where = search
+        ? { nome: { contains: search, mode: "insensitive" as const } }
+        : undefined
+      const [total, data] = await Promise.all([
+        prisma.clinicas.count({ where }),
+        prisma.clinicas.findMany({
+          where,
+          select: clinicSelect,
+          orderBy: { nome: "asc" },
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+        }),
+      ])
+
+      return {
+        data,
+        pagination: {
+          page,
+          pageSize,
+          total,
+          totalPages: Math.ceil(total / pageSize),
+        },
+      }
+    },
+  )
+
+  app.get<{ Params: ClinicParams }>(
+    "/api/clinics/:id",
+    { schema: { params: idParamSchema } },
+    async (request, reply) => {
+      const id = Number(request.params.id)
+      if (!Number.isSafeInteger(id)) {
+        return reply
+          .status(400)
+          .send({ error: "INVALID_ID", message: "ID inválido." })
+      }
+
       const clinic = await prisma.clinicas.findUnique({
         where: { id },
-        select: { id: true, _count: { select: { internacoes: true } } },
+        select: clinicSelect,
       })
       if (!clinic) {
         return reply
           .status(404)
           .send({ error: "NOT_FOUND", message: "Clínica não encontrada." })
       }
-      if (clinic._count.internacoes > 0) {
-        return reply.status(409).send({
-          error: "CLINIC_HAS_ADMISSIONS",
-          message:
-            "Não é possível excluir uma clínica com internações registradas.",
-        })
-      }
-      await prisma.clinicas.delete({ where: { id } })
-      return reply.status(204).send()
-    } catch (error) {
-      if (prismaErrorCode(error) === "P2003") {
-        return reply.status(409).send({
-          error: "CLINIC_HAS_ADMISSIONS",
-          message:
-            "Não é possível excluir uma clínica com internações registradas.",
-        })
-      }
-      throw error
-    }
-  },
-)
-
-app.get<{ Querystring: AdmissionQuery }>(
-  "/api/admissions",
-  {
-    schema: {
-      querystring: paginationSchema({
-        status: { type: "string", enum: ["Internado", "Alta"] },
-        paciente_id: { type: "integer", minimum: 1 },
-        clinica_id: { type: "integer", minimum: 1 },
-      }),
+      return clinic
     },
-  },
-  async (request) => {
-    const {
-      page = 1,
-      pageSize = 25,
-      search,
-      status,
-      paciente_id,
-      clinica_id,
-    } = request.query
-    const query = search?.trim()
-    const where = {
-      ...(status ? { status } : {}),
-      ...(paciente_id ? { paciente_id } : {}),
-      ...(clinica_id ? { clinica_id } : {}),
-      ...(query
-        ? {
-            paciente: {
-              is: {
-                OR: [
-                  { nome: { contains: query, mode: "insensitive" as const } },
-                  {
-                    cpf_cns: { contains: query, mode: "insensitive" as const },
-                  },
-                ],
-              },
+  )
+
+  app.post<{ Body: ClinicInput }>(
+    "/api/clinics",
+    {
+      schema: {
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["nome"],
+          properties: clinicFields,
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const clinic = await prisma.clinicas.create({
+          data: { nome: request.body.nome.trim() },
+          select: clinicSelect,
+        })
+        return reply.status(201).send(clinic)
+      } catch (error) {
+        if (prismaErrorCode(error) === "P2002") {
+          return reply.status(409).send({
+            error: "DUPLICATE_CLINIC",
+            message: "Já existe uma clínica com esse nome.",
+          })
+        }
+        throw error
+      }
+    },
+  )
+
+  app.patch<{
+    Params: ClinicParams
+    Body: ClinicInput
+  }>(
+    "/api/clinics/:id",
+    {
+      schema: {
+        params: idParamSchema,
+        body: {
+          type: "object",
+          additionalProperties: false,
+          minProperties: 1,
+          required: ["nome"],
+          properties: clinicFields,
+        },
+      },
+    },
+    async (request, reply) => {
+      const id = Number(request.params.id)
+      if (!Number.isSafeInteger(id)) {
+        return reply
+          .status(400)
+          .send({ error: "INVALID_ID", message: "ID inválido." })
+      }
+
+      try {
+        return await prisma.clinicas.update({
+          where: { id },
+          data: { nome: request.body.nome.trim() },
+          select: clinicSelect,
+        })
+      } catch (error) {
+        if (prismaErrorCode(error) === "P2025") {
+          return reply
+            .status(404)
+            .send({ error: "NOT_FOUND", message: "Clínica não encontrada." })
+        }
+        if (prismaErrorCode(error) === "P2002") {
+          return reply.status(409).send({
+            error: "DUPLICATE_CLINIC",
+            message: "Já existe uma clínica com esse nome.",
+          })
+        }
+        throw error
+      }
+    },
+  )
+
+  app.delete<{ Params: ClinicParams }>(
+    "/api/clinics/:id",
+    { schema: { params: idParamSchema } },
+    async (request, reply) => {
+      const id = Number(request.params.id)
+      if (!Number.isSafeInteger(id)) {
+        return reply
+          .status(400)
+          .send({ error: "INVALID_ID", message: "ID inválido." })
+      }
+
+      try {
+        const clinic = await prisma.clinicas.findUnique({
+          where: { id },
+          select: { id: true, _count: { select: { internacoes: true } } },
+        })
+        if (!clinic) {
+          return reply
+            .status(404)
+            .send({ error: "NOT_FOUND", message: "Clínica não encontrada." })
+        }
+        if (clinic._count.internacoes > 0) {
+          return reply.status(409).send({
+            error: "CLINIC_HAS_ADMISSIONS",
+            message:
+              "Não é possível excluir uma clínica com internações registradas.",
+          })
+        }
+        await prisma.clinicas.delete({ where: { id } })
+        return reply.status(204).send()
+      } catch (error) {
+        if (prismaErrorCode(error) === "P2003") {
+          return reply.status(409).send({
+            error: "CLINIC_HAS_ADMISSIONS",
+            message:
+              "Não é possível excluir uma clínica com internações registradas.",
+          })
+        }
+        throw error
+      }
+    },
+  )
+
+  app.get<{ Querystring: AdmissionQuery }>(
+    "/api/admissions",
+    {
+      schema: {
+        querystring: paginationSchema({
+          status: { type: "string", enum: ["Internado", "Alta"] },
+          paciente_id: { type: "integer", minimum: 1 },
+          clinica_id: { type: "integer", minimum: 1 },
+          data_internacao_gte: {
+            type: "string",
+            pattern: "^\\d{4}-\\d{2}-\\d{2}$",
+          },
+          data_internacao_lte: {
+            type: "string",
+            pattern: "^\\d{4}-\\d{2}-\\d{2}$",
+          },
+        }),
+      },
+    },
+    async (request) => {
+      const { page = 1, pageSize = 25 } = request.query
+      const where = admissionWhere(request.query)
+      const [total, data] = await Promise.all([
+        prisma.internacoes.count({ where }),
+        prisma.internacoes.findMany({
+          where,
+          select: admissionSelect,
+          orderBy: [{ data_internacao: "desc" }, { id: "desc" }],
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+        }),
+      ])
+      return {
+        data,
+        pagination: {
+          page,
+          pageSize,
+          total,
+          totalPages: Math.ceil(total / pageSize),
+        },
+      }
+    },
+  )
+
+  app.get<{ Querystring: AdmissionQuery }>(
+    "/api/admissions/summary",
+    {
+      schema: {
+        querystring: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            clinica_id: { type: "integer", minimum: 1 },
+            data_internacao_gte: {
+              type: "string",
+              pattern: "^\\d{4}-\\d{2}-\\d{2}$",
             },
-          }
-        : {}),
-    }
-    const [total, data] = await Promise.all([
-      prisma.internacoes.count({ where }),
-      prisma.internacoes.findMany({
-        where,
-        select: admissionSelect,
-        orderBy: [{ data_internacao: "desc" }, { id: "desc" }],
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
-    ])
-    return {
-      data,
-      pagination: {
-        page,
-        pageSize,
-        total,
-        totalPages: Math.ceil(total / pageSize),
-      },
-    }
-  },
-)
-
-app.get<{ Params: AdmissionParams }>(
-  "/api/admissions/:id",
-  { schema: { params: idParamSchema } },
-  async (request, reply) => {
-    const id = Number(request.params.id)
-    if (!Number.isSafeInteger(id)) {
-      return reply
-        .status(400)
-        .send({ error: "INVALID_ID", message: "ID inválido." })
-    }
-
-    const admission = await prisma.internacoes.findUnique({
-      where: { id },
-      select: admissionSelect,
-    })
-    if (!admission) {
-      return reply
-        .status(404)
-        .send({ error: "NOT_FOUND", message: "Internação não encontrada." })
-    }
-    return admission
-  },
-)
-
-app.post<{ Body: AdmissionInput }>(
-  "/api/admissions",
-  {
-    schema: {
-      body: {
-        type: "object",
-        additionalProperties: false,
-        required: ["paciente_id", "clinica_id", "data_internacao", "status"],
-        properties: admissionFields,
+            data_internacao_lte: {
+              type: "string",
+              pattern: "^\\d{4}-\\d{2}-\\d{2}$",
+            },
+          },
+        },
       },
     },
-  },
-  async (request, reply) => {
-    const admissionDate = parseIsoDate(
-      request.body.data_internacao,
-      "data_internacao",
-    )
-    const dischargeDate = parseIsoDate(request.body.data_alta, "data_alta")
-    const dateError = validateAdmissionDates(
-      request.body.status,
-      admissionDate!,
-      dischargeDate,
-    )
-    if (dateError) {
-      return reply
-        .status(400)
-        .send({ error: "INVALID_ADMISSION", message: dateError })
-    }
-
-    try {
-      const admission = await prisma.internacoes.create({
-        data: {
-          paciente_id: request.body.paciente_id,
-          clinica_id: request.body.clinica_id,
-          data_internacao: admissionDate!,
-          data_alta: dischargeDate,
-          tipo_alta: request.body.tipo_alta?.trim() || null,
-          status: request.body.status,
-        },
-        select: admissionSelect,
-      })
-      return reply.status(201).send(admission)
-    } catch (error) {
-      if (prismaErrorCode(error) === "P2003") {
-        return reply.status(404).send({
-          error: "RELATED_RECORD_NOT_FOUND",
-          message: "Paciente ou clínica não encontrados.",
-        })
+    async (request) => {
+      const where = admissionWhere(request.query)
+      const [clinics, groups] = await Promise.all([
+        prisma.clinicas.findMany({
+          select: { id: true, nome: true },
+          orderBy: { id: "asc" },
+        }),
+        prisma.internacoes.groupBy({
+          by: ["clinica_id", "status"],
+          where,
+          _count: { _all: true },
+        }),
+      ])
+      const counts = new Map<number, ClinicStatusCounts>()
+      for (const group of groups) {
+        const current = counts.get(group.clinica_id) ?? {
+          internado: 0,
+          alta: 0,
+        }
+        if (group.status === "Internado") {
+          current.internado = group._count._all
+        } else {
+          current.alta = group._count._all
+        }
+        counts.set(group.clinica_id, current)
       }
-      throw error
-    }
-  },
-)
 
-app.patch<{
-  Params: AdmissionParams
-  Body: AdmissionPatch
-}>(
-  "/api/admissions/:id",
-  {
-    schema: {
-      params: idParamSchema,
-      body: {
-        type: "object",
-        additionalProperties: false,
-        minProperties: 1,
-        properties: admissionFields,
-      },
+      const data = clinics.map((clinic) => ({
+        clinica_id: clinic.id,
+        clinica_nome: clinic.nome,
+        ...(counts.get(clinic.id) ?? { internado: 0, alta: 0 }),
+      }))
+      const internado = data.reduce(
+        (total, clinic) => total + clinic.internado,
+        0,
+      )
+      const alta = data.reduce((total, clinic) => total + clinic.alta, 0)
+      return { total: internado + alta, internado, alta, data }
     },
-  },
-  async (request, reply) => {
-    const id = Number(request.params.id)
-    if (!Number.isSafeInteger(id)) {
-      return reply
-        .status(400)
-        .send({ error: "INVALID_ID", message: "ID inválido." })
-    }
+  )
 
-    const current = await prisma.internacoes.findUnique({ where: { id } })
-    if (!current) {
-      return reply
-        .status(404)
-        .send({ error: "NOT_FOUND", message: "Internação não encontrada." })
-    }
+  app.get<{ Params: AdmissionParams }>(
+    "/api/admissions/:id",
+    { schema: { params: idParamSchema } },
+    async (request, reply) => {
+      const id = Number(request.params.id)
+      if (!Number.isSafeInteger(id)) {
+        return reply
+          .status(400)
+          .send({ error: "INVALID_ID", message: "ID inválido." })
+      }
 
-    const admissionDate =
-      request.body.data_internacao === undefined
-        ? current.data_internacao
-        : parseIsoDate(request.body.data_internacao, "data_internacao")!
-    const dischargeDate =
-      request.body.data_alta === undefined
-        ? current.data_alta
-        : parseIsoDate(request.body.data_alta, "data_alta")
-    const status = request.body.status ?? current.status
-    const dateError = validateAdmissionDates(
-      status,
-      admissionDate,
-      dischargeDate,
-    )
-    if (dateError) {
-      return reply
-        .status(400)
-        .send({ error: "INVALID_ADMISSION", message: dateError })
-    }
-
-    try {
-      return await prisma.internacoes.update({
+      const admission = await prisma.internacoes.findUnique({
         where: { id },
-        data: {
-          ...(request.body.paciente_id !== undefined
-            ? { paciente_id: request.body.paciente_id }
-            : {}),
-          ...(request.body.clinica_id !== undefined
-            ? { clinica_id: request.body.clinica_id }
-            : {}),
-          ...(request.body.data_internacao !== undefined
-            ? { data_internacao: admissionDate }
-            : {}),
-          ...(request.body.data_alta !== undefined
-            ? { data_alta: dischargeDate }
-            : {}),
-          ...(request.body.tipo_alta !== undefined
-            ? { tipo_alta: request.body.tipo_alta?.trim() || null }
-            : {}),
-          ...(request.body.status !== undefined ? { status } : {}),
-        },
         select: admissionSelect,
       })
-    } catch (error) {
-      if (prismaErrorCode(error) === "P2025") {
+      if (!admission) {
         return reply
           .status(404)
           .send({ error: "NOT_FOUND", message: "Internação não encontrada." })
       }
-      if (prismaErrorCode(error) === "P2003") {
-        return reply.status(404).send({
-          error: "RELATED_RECORD_NOT_FOUND",
-          message: "Paciente ou clínica não encontrados.",
-        })
-      }
-      throw error
-    }
-  },
-)
-
-async function shutdown(signal: string) {
-  console.info(`Encerrando API (${signal}).`)
-
-  await app.close()
-
-  await prisma.$disconnect()
-}
-
-process.once("SIGINT", () => void shutdown("SIGINT"))
-
-process.once("SIGTERM", () => void shutdown("SIGTERM"))
-
-try {
-  await app.listen({ host: "127.0.0.1", port: 3001 })
-
-  console.info("API de pacientes disponível em http://127.0.0.1:3001")
-} catch (error) {
-  await prisma.$disconnect()
-
-  console.error(
-    "Não foi possível iniciar a API:",
-    error instanceof Error ? error.message : error,
+      return admission
+    },
   )
 
-  process.exitCode = 1
+  app.post<{ Body: AdmissionInput }>(
+    "/api/admissions",
+    {
+      schema: {
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["paciente_id", "clinica_id", "data_internacao", "status"],
+          properties: admissionFields,
+        },
+      },
+    },
+    async (request, reply) => {
+      const admissionDate = parseIsoDate(
+        request.body.data_internacao,
+        "data_internacao",
+      )
+      const dischargeDate = parseIsoDate(request.body.data_alta, "data_alta")
+      const dateError = validateAdmissionDates(
+        request.body.status,
+        admissionDate!,
+        dischargeDate,
+      )
+      if (dateError) {
+        return reply
+          .status(400)
+          .send({ error: "INVALID_ADMISSION", message: dateError })
+      }
+
+      try {
+        const admission = await prisma.internacoes.create({
+          data: {
+            paciente_id: request.body.paciente_id,
+            clinica_id: request.body.clinica_id,
+            data_internacao: admissionDate!,
+            data_alta: dischargeDate,
+            tipo_alta: request.body.tipo_alta?.trim() || null,
+            status: request.body.status,
+          },
+          select: admissionSelect,
+        })
+        return reply.status(201).send(admission)
+      } catch (error) {
+        if (prismaErrorCode(error) === "P2003") {
+          return reply.status(404).send({
+            error: "RELATED_RECORD_NOT_FOUND",
+            message: "Paciente ou clínica não encontrados.",
+          })
+        }
+        throw error
+      }
+    },
+  )
+
+  app.patch<{
+    Params: AdmissionParams
+    Body: AdmissionPatch
+  }>(
+    "/api/admissions/:id",
+    {
+      schema: {
+        params: idParamSchema,
+        body: {
+          type: "object",
+          additionalProperties: false,
+          minProperties: 1,
+          properties: admissionFields,
+        },
+      },
+    },
+    async (request, reply) => {
+      const id = Number(request.params.id)
+      if (!Number.isSafeInteger(id)) {
+        return reply
+          .status(400)
+          .send({ error: "INVALID_ID", message: "ID inválido." })
+      }
+
+      const current = await prisma.internacoes.findUnique({ where: { id } })
+      if (!current) {
+        return reply
+          .status(404)
+          .send({ error: "NOT_FOUND", message: "Internação não encontrada." })
+      }
+
+      const admissionDate =
+        request.body.data_internacao === undefined
+          ? current.data_internacao
+          : parseIsoDate(request.body.data_internacao, "data_internacao")!
+      const dischargeDate =
+        request.body.data_alta === undefined
+          ? current.data_alta
+          : parseIsoDate(request.body.data_alta, "data_alta")
+      const status = request.body.status ?? current.status
+      const dateError = validateAdmissionDates(
+        status,
+        admissionDate,
+        dischargeDate,
+      )
+      if (dateError) {
+        return reply
+          .status(400)
+          .send({ error: "INVALID_ADMISSION", message: dateError })
+      }
+
+      try {
+        return await prisma.internacoes.update({
+          where: { id },
+          data: {
+            ...(request.body.paciente_id !== undefined
+              ? { paciente_id: request.body.paciente_id }
+              : {}),
+            ...(request.body.clinica_id !== undefined
+              ? { clinica_id: request.body.clinica_id }
+              : {}),
+            ...(request.body.data_internacao !== undefined
+              ? { data_internacao: admissionDate }
+              : {}),
+            ...(request.body.data_alta !== undefined
+              ? { data_alta: dischargeDate }
+              : {}),
+            ...(request.body.tipo_alta !== undefined
+              ? { tipo_alta: request.body.tipo_alta?.trim() || null }
+              : {}),
+            ...(request.body.status !== undefined ? { status } : {}),
+          },
+          select: admissionSelect,
+        })
+      } catch (error) {
+        if (prismaErrorCode(error) === "P2025") {
+          return reply
+            .status(404)
+            .send({ error: "NOT_FOUND", message: "Internação não encontrada." })
+        }
+        if (prismaErrorCode(error) === "P2003") {
+          return reply.status(404).send({
+            error: "RELATED_RECORD_NOT_FOUND",
+            message: "Paciente ou clínica não encontrados.",
+          })
+        }
+        throw error
+      }
+    },
+  )
+
+  return app
+}
+
+async function startServer() {
+  const connectionString = process.env.DATABASE_URL
+  const apiToken = process.env.API_BEARER_TOKEN
+
+  if (!connectionString) {
+    throw new Error("DATABASE_URL não foi definida.")
+  }
+
+  if (!apiToken || Buffer.byteLength(apiToken) < 32) {
+    throw new Error("API_BEARER_TOKEN deve ter pelo menos 32 bytes.")
+  }
+
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString }),
+  })
+  const app = createApiApp(prisma, apiToken)
+
+  async function shutdown(signal: string) {
+    console.info(`Encerrando API (${signal}).`)
+
+    await app.close()
+
+    await prisma.$disconnect()
+  }
+
+  process.once("SIGINT", () => void shutdown("SIGINT"))
+  process.once("SIGTERM", () => void shutdown("SIGTERM"))
+
+  try {
+    await app.listen({ host: "127.0.0.1", port: 3001 })
+    console.info("API de pacientes disponível em http://127.0.0.1:3001")
+  } catch (error) {
+    await prisma.$disconnect()
+    console.error(
+      "Não foi possível iniciar a API:",
+      error instanceof Error ? error.message : error,
+    )
+    process.exitCode = 1
+  }
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+) {
+  void startServer()
 }
