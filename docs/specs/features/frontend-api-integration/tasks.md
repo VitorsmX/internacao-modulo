@@ -128,11 +128,11 @@ T8 → T9 → T10 → T11
 
 **Done when**:
 
-- [ ] New patient and admission are created in one Prisma transaction.
-- [ ] Existing CPF/CNS returns HTTP 409 with the matching patient fields and performs no write.
-- [ ] A confirmed existing-patient request creates only an admission and preserves the patient profile.
-- [ ] Invalid related IDs and transaction failures return explicit errors; rollback leaves no new patient.
-- [ ] `Run api` passes with at least 8 named tests; the build gate passes.
+- [x] New patient and admission are created in one Prisma transaction.
+- [x] Existing CPF/CNS returns HTTP 409 with the matching patient fields and performs no write.
+- [x] A confirmed existing-patient request creates only an admission and preserves the patient profile.
+- [x] Invalid related IDs and transaction failures return explicit errors; rollback leaves no new patient.
+- [x] `Run api` passes with at least 8 named tests; the build gate passes.
 
 **Tests**: integration
 **Gate**: quick
@@ -354,16 +354,16 @@ Proof: walk - apply filters with no matches and verify the empty state and filte
 Proof: walk - open Cadastro with clinic fixtures and verify unsupported fields are absent.
 
 **C11** - New patient and admission persist atomically and return the related admission (FEAPI-11, AC 2).
-Proof: run api | `ok 4 - creates a new patient and admission atomically`
+Proof: run api | `ok 5 - creates a new patient and admission atomically`
 
 **C12** - Duplicate CPF/CNS displays the matching patient and awaits explicit confirmation (FEAPI-12, AC 3).
 Proof: walk - submit a duplicate CPF/CNS and verify the confirmation identifies the existing patient.
 
 **C13** - Confirmed reuse creates an admission without changing saved patient data (FEAPI-13, AC 4).
-Proof: run api | `ok 6 - creates an admission for a confirmed existing patient`
+Proof: run api | `ok 7 - creates an admission for a confirmed existing patient`
 
 **C14** - Failed admission creation rolls back the new patient (FEAPI-14, AC 5).
-Proof: run api | `ok 7 - rolls back a newly created patient when admission creation fails`
+Proof: run api | `ok 9 - rolls back a new patient when admission creation fails`
 
 **C15** - Patient-name edits use the API and refresh persisted admission rows (FEAPI-15, AC 6).
 Proof: run client | `ok 5 - sends patient updates and confirmed patient IDs through API`

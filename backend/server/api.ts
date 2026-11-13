@@ -42,6 +42,10 @@ type AdmissionInput = {
   tipo_alta?: string | null
   status: AdmissionStatus
 }
+type AdmissionRegistrationInput = {
+  paciente: PatientInput
+  internacao: Omit<AdmissionInput, "paciente_id">
+}
 type AdmissionPatch = Partial<AdmissionInput>
 type AdmissionQuery = PatientQuery & {
   status?: AdmissionStatus
@@ -52,7 +56,7 @@ type AdmissionQuery = PatientQuery & {
 }
 type AdmissionParams = { id: string }
 
-type ApiPrisma = Pick<PrismaClient, "pacientes" | "clinicas" | "internacoes">
+type ApiPrisma = Pick<PrismaClient, "pacientes" | "clinicas" | "internacoes" | "$transaction">
 interface ClinicStatusCounts {
   internado: number
   alta: number
@@ -80,6 +84,21 @@ const clinicFields = {
 
 const admissionFields = {
   paciente_id: { type: "integer", minimum: 1 },
+  clinica_id: { type: "integer", minimum: 1 },
+  data_internacao: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+  data_alta: {
+    anyOf: [
+      { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+      { type: "null" },
+    ],
+  },
+  tipo_alta: {
+    anyOf: [{ type: "string", maxLength: 100 }, { type: "null" }],
+  },
+  status: { type: "string", enum: ["Internado", "Alta"] },
+} as const
+
+const admissionRegistrationFields = {
   clinica_id: { type: "integer", minimum: 1 },
   data_internacao: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
   data_alta: {
@@ -910,6 +929,112 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
       )
       const alta = data.reduce((total, clinic) => total + clinic.alta, 0)
       return { total: internado + alta, internado, alta, data }
+    },
+  )
+
+  app.post<{ Body: AdmissionRegistrationInput }>(
+    "/api/admissions/register",
+    {
+      schema: {
+        body: {
+          type: "object",
+          additionalProperties: false,
+          required: ["paciente", "internacao"],
+          properties: {
+            paciente: {
+              type: "object",
+              additionalProperties: false,
+              required: ["nome", "cpf_cns", "municipio"],
+              properties: patientFields,
+            },
+            internacao: {
+              type: "object",
+              additionalProperties: false,
+              required: ["clinica_id", "data_internacao", "status"],
+              properties: admissionRegistrationFields,
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const patientInput = normalizePatient(request.body.paciente)
+      const admissionDate = parseIsoDate(
+        request.body.internacao.data_internacao,
+        "data_internacao",
+      )!
+      const dischargeDate = parseIsoDate(
+        request.body.internacao.data_alta,
+        "data_alta",
+      )
+      const dateError = validateAdmissionDates(
+        request.body.internacao.status,
+        admissionDate,
+        dischargeDate,
+      )
+      if (dateError) {
+        return reply
+          .status(400)
+          .send({ error: "INVALID_ADMISSION", message: dateError })
+      }
+
+      const selectPatient = {
+        id: true,
+        nome: true,
+        cpf_cns: true,
+        municipio: true,
+      } as const
+      const existingPatient = await prisma.pacientes.findUnique({
+        where: { cpf_cns: patientInput.cpf_cns },
+        select: selectPatient,
+      })
+      if (existingPatient) {
+        return reply.status(409).send({
+          error: "PATIENT_EXISTS",
+          patient: existingPatient,
+        })
+      }
+
+      try {
+        const admission = await prisma.$transaction(async (transaction) => {
+          const patient = await transaction.pacientes.create({
+            data: patientInput,
+            select: { id: true },
+          })
+          return transaction.internacoes.create({
+            data: {
+              paciente_id: patient.id,
+              clinica_id: request.body.internacao.clinica_id,
+              data_internacao: admissionDate,
+              data_alta: dischargeDate,
+              tipo_alta: request.body.internacao.tipo_alta?.trim() || null,
+              status: request.body.internacao.status,
+            },
+            select: admissionSelect,
+          })
+        })
+        return reply.status(201).send(admission)
+      } catch (error) {
+        if (prismaErrorCode(error) === "P2002") {
+          const patient = await prisma.pacientes.findUnique({
+            where: { cpf_cns: patientInput.cpf_cns },
+            select: selectPatient,
+          })
+          if (patient) {
+            return reply.status(409).send({
+              error: "PATIENT_EXISTS",
+              patient,
+            })
+          }
+        }
+        if (prismaErrorCode(error) === "P2003") {
+          return reply.status(404).send({
+            error: "RELATED_RECORD_NOT_FOUND",
+            message: "Paciente ou clínica não encontrados.",
+          })
+        }
+        throw error
+      }
     },
   )
 

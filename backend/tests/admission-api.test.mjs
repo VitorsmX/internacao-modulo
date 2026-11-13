@@ -160,14 +160,109 @@ function admissionsFixture() {
   ]
 }
 
-async function inject(app, url) {
+async function inject(app, url, method = "GET", payload) {
   return app.inject({
-    method: "GET",
-
+    method,
     url,
-
     headers: { authorization: `Bearer ${apiToken}` },
+    ...(payload ? { payload } : {}),
   })
+}
+
+function makeRegistrationPrisma({ patients = [], failAdmission = false } = {}) {
+  const state = {
+    patients: patients.map((patient) => ({ ...patient })),
+    admissions: [],
+  }
+  let transactionCount = 0
+
+  function createAdmission(data) {
+    if (failAdmission) throw new Error("simulated admission failure")
+
+    const patient = state.patients.find(({ id }) => id === data.paciente_id)
+    if (!patient || !clinics.some(({ id }) => id === data.clinica_id)) {
+      throw { code: "P2003" }
+    }
+
+    const admission = {
+      id: state.admissions.length + 1,
+      ...data,
+      paciente: {
+        id: patient.id,
+        nome: patient.nome,
+        cpf_cns: patient.cpf_cns,
+        municipio: patient.municipio,
+      },
+      clinica: clinics.find(({ id }) => id === data.clinica_id),
+    }
+    state.admissions.push(admission)
+    return admission
+  }
+
+  const transaction = {
+    pacientes: {
+      create: async ({ data }) => {
+        if (state.patients.some(({ cpf_cns }) => cpf_cns === data.cpf_cns)) {
+          throw { code: "P2002" }
+        }
+        const id =
+          Math.max(0, ...state.patients.map((patient) => patient.id)) + 1
+        const patient = { id, ...data }
+        state.patients.push(patient)
+        return { id }
+      },
+    },
+    internacoes: { create: async ({ data }) => createAdmission(data) },
+  }
+
+  const prisma = {
+    pacientes: {
+      findUnique: async ({ where }) =>
+        state.patients.find(({ cpf_cns }) => cpf_cns === where.cpf_cns) ?? null,
+    },
+    internacoes: { create: async ({ data }) => createAdmission(data) },
+    $transaction: async (callback) => {
+      transactionCount += 1
+      const previousPatients = state.patients.map((patient) => ({ ...patient }))
+      const previousAdmissions = [...state.admissions]
+      try {
+        return await callback(transaction)
+      } catch (error) {
+        state.patients.splice(0, state.patients.length, ...previousPatients)
+        state.admissions.splice(
+          0,
+          state.admissions.length,
+          ...previousAdmissions,
+        )
+        throw error
+      }
+    },
+  }
+
+  return {
+    prisma,
+    state,
+    get transactionCount() {
+      return transactionCount
+    },
+  }
+}
+
+function registrationPayload(overrides = {}) {
+  return {
+    paciente: {
+      nome: "Camila Silva",
+      cpf_cns: "555",
+      municipio: "Recife",
+      ...overrides.paciente,
+    },
+    internacao: {
+      clinica_id: 1,
+      data_internacao: "2025-02-05",
+      status: "Internado",
+      ...overrides.internacao,
+    },
+  }
 }
 
 test("filters admission list by date, clinic, search, and pagination", async () => {
@@ -316,6 +411,140 @@ test("rejects invalid and reversed dates before querying records", async () => {
     assert.equal(reversed.statusCode, 400)
 
     assert.equal(prisma.queryCount, 0)
+  } finally {
+    await app.close()
+  }
+})
+
+test("creates a new patient and admission atomically", async () => {
+  const fake = makeRegistrationPrisma()
+  const app = createApiApp(fake.prisma, apiToken)
+
+  try {
+    const response = await inject(
+      app,
+      "/api/admissions/register",
+      "POST",
+      registrationPayload(),
+    )
+    const body = response.json()
+
+    assert.equal(response.statusCode, 201)
+    assert.equal(fake.transactionCount, 1)
+    assert.equal(fake.state.patients.length, 1)
+    assert.equal(fake.state.admissions.length, 1)
+    assert.equal(body.paciente_id, fake.state.patients[0].id)
+    assert.equal(body.paciente.nome, "Camila Silva")
+    assert.equal(body.paciente.cpf_cns, "555")
+    assert.equal(body.paciente.municipio, "Recife")
+    assert.equal(body.clinica.id, 1)
+    assert.equal(body.status, "Internado")
+  } finally {
+    await app.close()
+  }
+})
+
+test("returns duplicate patient details without writing records", async () => {
+  const existingPatient = {
+    id: 8,
+    nome: "Nome salvo",
+    cpf_cns: "555",
+    municipio: "Olinda",
+  }
+  const fake = makeRegistrationPrisma({ patients: [existingPatient] })
+  const app = createApiApp(fake.prisma, apiToken)
+
+  try {
+    const response = await inject(
+      app,
+      "/api/admissions/register",
+      "POST",
+      registrationPayload(),
+    )
+    const body = response.json()
+
+    assert.equal(response.statusCode, 409)
+    assert.equal(body.error, "PATIENT_EXISTS")
+    assert.deepEqual(body.patient, existingPatient)
+    assert.equal(fake.transactionCount, 0)
+    assert.deepEqual(fake.state.patients, [existingPatient])
+    assert.deepEqual(fake.state.admissions, [])
+  } finally {
+    await app.close()
+  }
+})
+
+test("creates an admission for a confirmed existing patient", async () => {
+  const existingPatient = {
+    id: 8,
+    nome: "Nome salvo",
+    cpf_cns: "555",
+    municipio: "Olinda",
+  }
+  const fake = makeRegistrationPrisma({ patients: [existingPatient] })
+  const app = createApiApp(fake.prisma, apiToken)
+
+  try {
+    const response = await inject(app, "/api/admissions", "POST", {
+      paciente_id: existingPatient.id,
+      clinica_id: 1,
+      data_internacao: "2025-02-05",
+      status: "Internado",
+    })
+    const body = response.json()
+
+    assert.equal(response.statusCode, 201)
+    assert.equal(body.paciente_id, existingPatient.id)
+    assert.deepEqual(body.paciente, existingPatient)
+    assert.deepEqual(fake.state.patients, [existingPatient])
+    assert.equal(fake.state.admissions.length, 1)
+    assert.equal(fake.transactionCount, 0)
+  } finally {
+    await app.close()
+  }
+})
+
+test("rejects invalid related IDs and rolls back registration", async () => {
+  const fake = makeRegistrationPrisma()
+  const app = createApiApp(fake.prisma, apiToken)
+
+  try {
+    const response = await inject(
+      app,
+      "/api/admissions/register",
+      "POST",
+      registrationPayload({ internacao: { clinica_id: 999 } }),
+    )
+    const body = response.json()
+
+    assert.equal(response.statusCode, 404)
+    assert.equal(body.error, "RELATED_RECORD_NOT_FOUND")
+    assert.equal(fake.transactionCount, 1)
+    assert.deepEqual(fake.state.patients, [])
+    assert.deepEqual(fake.state.admissions, [])
+  } finally {
+    await app.close()
+  }
+})
+
+test("rolls back a new patient when admission creation fails", async () => {
+  const fake = makeRegistrationPrisma({ failAdmission: true })
+  const app = createApiApp(fake.prisma, apiToken)
+
+  try {
+    const response = await inject(
+      app,
+      "/api/admissions/register",
+      "POST",
+      registrationPayload(),
+    )
+    const body = response.json()
+
+    assert.equal(response.statusCode, 500)
+    assert.equal(body.error, "INTERNAL_ERROR")
+    assert.equal(fake.transactionCount, 1)
+    assert.deepEqual(fake.state.patients, [])
+    assert.deepEqual(fake.state.admissions, [])
   } finally {
     await app.close()
   }

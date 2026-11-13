@@ -127,10 +127,10 @@ code.
 | FEAPI-08 | P1: View persisted admissions | Tasks | Approved |
 | FEAPI-09 | P1: View persisted admissions | Tasks | Approved |
 | FEAPI-10 | P1: Register and update supported records | Tasks | Approved |
-| FEAPI-11 | P1: Register and update supported records | Tasks | Approved |
-| FEAPI-12 | P1: Register and update supported records | Tasks | Approved |
-| FEAPI-13 | P1: Register and update supported records | Tasks | Approved |
-| FEAPI-14 | P1: Register and update supported records | Tasks | Approved |
+| FEAPI-11 | P1: Register and update supported records | Tasks | Implemented (T2) |
+| FEAPI-12 | P1: Register and update supported records | Tasks | Implemented (T2) |
+| FEAPI-13 | P1: Register and update supported records | Tasks | Implemented (T2) |
+| FEAPI-14 | P1: Register and update supported records | Tasks | Implemented (T2) |
 | FEAPI-15 | P1: Register and update supported records | Tasks | Approved |
 | FEAPI-16 | P1: Register and update supported records | Tasks | Approved |
 | FEAPI-17 | P1: Register and update supported records | Tasks | Approved |
