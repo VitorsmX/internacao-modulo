@@ -101,3 +101,4 @@ Proof: run api-auth | `ok 1 - rejects missing and invalid`
 ## Handoff
 
 No browser walk applies; this feature changes schema and documentation only.
+**Dispatched:** Independent Verifier pending; dispatch after proof run at the committed HEAD.
