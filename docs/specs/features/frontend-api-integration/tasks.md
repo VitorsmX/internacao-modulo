@@ -190,11 +190,11 @@ T8 → T9 → T10 → T11
 
 **Done when**:
 
-- [ ] The screen shows one row per admission with persisted patient, clinic, date, and status values.
-- [ ] Search, date, clinic, and pagination changes fetch matching API pages; an empty page retains the selected filters.
-- [ ] Patient-name edits persist through `PATCH /api/patients/:id`; no admission-delete action is offered.
-- [ ] CSV export includes all filtered admissions and only supported persisted fields.
-- [ ] Browser walk covers populated, empty, error, filter, edit, export, and no-delete states; the build gate passes.
+- [x] The screen shows one row per admission with persisted patient, clinic, date, and status values.
+- [x] Search, date, clinic, and pagination changes fetch matching API pages; an empty page retains the selected filters.
+- [x] Patient-name edits persist through `PATCH /api/patients/:id`; no admission-delete action is offered.
+- [x] CSV export includes all filtered admissions and only supported persisted fields.
+- [x] Browser walk covers populated, empty, error, filter, edit, export, and no-delete states; the build gate passes.
 
 **Tests**: e2e browser walk
 **Gate**: full
