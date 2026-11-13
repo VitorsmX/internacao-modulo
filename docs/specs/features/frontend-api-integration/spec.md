@@ -117,13 +117,13 @@ code.
 
 | Requirement ID | Story | Phase | Status |
 | --- | --- | --- | --- |
-| FEAPI-01 | P1: View persisted admissions | Tasks | Approved |
+| FEAPI-01 | P1: View persisted admissions | Tasks | Implemented (T3) |
 | FEAPI-02 | P1: View persisted admissions | Tasks | Approved |
 | FEAPI-03 | P1: View persisted admissions | Tasks | Implemented (T1) |
 | FEAPI-04 | P1: View persisted admissions | Tasks | Implemented (T1) |
 | FEAPI-05 | P1: View persisted admissions | Tasks | Approved |
-| FEAPI-06 | P1: View persisted admissions | Tasks | Approved |
-| FEAPI-07 | P1: View persisted admissions | Tasks | Approved |
+| FEAPI-06 | P1: View persisted admissions | Tasks | Implemented (T3) |
+| FEAPI-07 | P1: View persisted admissions | Tasks | Implemented (T3) |
 | FEAPI-08 | P1: View persisted admissions | Tasks | Approved |
 | FEAPI-09 | P1: View persisted admissions | Tasks | Approved |
 | FEAPI-10 | P1: Register and update supported records | Tasks | Approved |
@@ -131,9 +131,9 @@ code.
 | FEAPI-12 | P1: Register and update supported records | Tasks | Implemented (T2) |
 | FEAPI-13 | P1: Register and update supported records | Tasks | Implemented (T2) |
 | FEAPI-14 | P1: Register and update supported records | Tasks | Implemented (T2) |
-| FEAPI-15 | P1: Register and update supported records | Tasks | Approved |
+| FEAPI-15 | P1: Register and update supported records | Tasks | Implemented (T3) |
 | FEAPI-16 | P1: Register and update supported records | Tasks | Approved |
-| FEAPI-17 | P1: Register and update supported records | Tasks | Approved |
+| FEAPI-17 | P1: Register and update supported records | Tasks | Implemented (T3) |
 | FEAPI-18 | P1: Register and update supported records | Tasks | Approved |
 | FEAPI-19 | P1: Register and update supported records | Tasks | Approved |
 | FEAPI-20 | P1: Register and update supported records | Tasks | Approved |

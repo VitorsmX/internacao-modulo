@@ -149,11 +149,11 @@ T8 → T9 → T10 → T11
 
 **Done when**:
 
-- [ ] Client requests use relative `/api` URLs and never add a browser-side Bearer header.
-- [ ] Types match the patient, clinic, admission, summary, pagination, and duplicate-conflict responses.
-- [ ] Non-2xx responses retain HTTP status and API message for UI errors.
-- [ ] CSV export helpers retrieve every page for active filters and use only schema-supported fields.
-- [ ] `Run client` passes with at least 5 named tests; the build gate passes.
+- [x] Client requests use relative `/api` URLs and never add a browser-side Bearer header.
+- [x] Types match the patient, clinic, admission, summary, pagination, and duplicate-conflict responses.
+- [x] Non-2xx responses retain HTTP status and API message for UI errors.
+- [x] CSV export helpers retrieve every page for active filters and use only schema-supported fields.
+- [x] `Run client` passes with at least 5 named tests; the build gate passes.
 
 **Tests**: unit
 **Gate**: quick
