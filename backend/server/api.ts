@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url"
 import "dotenv/config"
 
 import { PrismaClient } from "../generated/prisma/client"
+import { normalizePatientIdentifier } from "./patient-identifier"
 
 type PatientInput = {
   nome: string
@@ -56,7 +57,7 @@ type AdmissionQuery = PatientQuery & {
 }
 type AdmissionParams = { id: string }
 
-type ApiPrisma = Pick<PrismaClient, "pacientes" | "clinicas" | "internacoes" | "$transaction">
+type ApiPrisma = Pick<PrismaClient, "pacientes" | "clinicas" | "internacoes" | "$transaction" | "$queryRaw">
 interface ClinicStatusCounts {
   internado: number
   alta: number
@@ -550,10 +551,45 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
       }
 
       try {
+        const data = normalizePatient(request.body)
+        if (data.cpf_cns !== undefined) {
+          const cpfCns = normalizePatientIdentifier(data.cpf_cns)
+          if (!cpfCns) {
+            return reply.status(400).send({
+              error: "INVALID_CPF_CNS",
+              message: "Informe um CPF ou CNS válido.",
+            })
+          }
+
+          const existingPatient = await prisma.pacientes.findUnique({
+            where: { id },
+            select: { id: true },
+          })
+          if (!existingPatient) {
+            return reply
+              .status(404)
+              .send({ error: "NOT_FOUND", message: "Paciente não encontrado." })
+          }
+
+          const duplicates = await prisma.$queryRaw<{ id: number }[]>`
+            SELECT id FROM "Pacientes"
+            WHERE regexp_replace(cpf_cns, '[ .-]', '', 'g') = ${cpfCns}
+              AND id <> ${id}
+            LIMIT 1
+          `
+          if (duplicates.length > 0) {
+            return reply.status(409).send({
+              error: "DUPLICATE_CPF_CNS",
+              message: "Já existe um paciente com esse CPF/CNS.",
+            })
+          }
+          data.cpf_cns = cpfCns
+        }
+
         return await prisma.pacientes.update({
           where: { id },
 
-          data: normalizePatient(request.body),
+          data,
 
           select: patientSelect,
         })

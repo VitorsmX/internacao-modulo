@@ -72,11 +72,11 @@ T1 → T2 → T3 → T4 → T5
 
 **Done when**:
 
-- [ ] A valid update saves digits only; malformed identifiers and existing formatted duplicates do not update a patient.
-- [ ] An identifier equivalent to the same patient's existing identifier can be saved.
-- [ ] Tests exercise valid, invalid, duplicate, own-identifier, missing-patient, failure and unauthorized requests with isolated fake Prisma.
-- [ ] `Run api` passes at least 6 named tests and the full gate passes.
-- [ ] No changes are made to unrelated create routes, schema or migrations; concurrent writes are not claimed to be protected.
+- [x] A valid update saves digits only; malformed identifiers and existing formatted duplicates do not update a patient.
+- [x] An identifier equivalent to the same patient's existing identifier can be saved.
+- [x] Tests exercise valid, invalid, duplicate, own-identifier, missing-patient, failure and unauthorized requests with isolated fake Prisma.
+- [x] `Run api` passes at least 6 named tests and the full gate passes.
+- [x] No changes are made to unrelated create routes, schema or migrations; concurrent writes are not claimed to be protected.
 
 **Tests**: integration
 **Gate**: full

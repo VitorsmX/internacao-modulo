@@ -1,0 +1,247 @@
+import assert from "node:assert/strict"
+
+import { test } from "node:test"
+
+import { createApiApp } from "../server/api.ts"
+
+const token = "test-api-token-that-is-long-enough"
+
+function fixture({ failQuery = false } = {}) {
+  const patients = [
+    { id: 1, nome: "Pessoa A", cpf_cns: "98765432100", municipio: "Recife" },
+
+    { id: 2, nome: "Pessoa B", cpf_cns: "123.456.789-09", municipio: "Olinda" },
+  ]
+
+  const prisma = {
+    pacientes: {
+      findUnique: async ({ where }) =>
+        patients.find((p) => p.id === where.id) ?? null,
+
+      update: async ({ where, data }) => {
+        const patient = patients.find((p) => p.id === where.id)
+
+        if (!patient) throw { code: "P2025" }
+
+        Object.assign(patient, data)
+
+        return { ...patient, _count: { internacoes: 1 } }
+      },
+    },
+
+    $queryRaw: async (strings, ...values) => {
+      if (failQuery) throw new Error("simulated database failure")
+
+      assert.match(strings.join("?"), /regexp_replace/i)
+
+      const [identifier, id] = values
+
+      return patients
+
+        .filter(
+          (p) => p.id !== id && p.cpf_cns.replace(/[ .-]/g, "") === identifier,
+        )
+
+        .map(({ id: patientId }) => ({ id: patientId }))
+    },
+  }
+
+  return { app: createApiApp(prisma, token), patients }
+}
+
+function patch(app, body, id = 1, authorization = `Bearer ${token}`) {
+  return app.inject({
+    method: "PATCH",
+
+    url: `/api/patients/${id}`,
+
+    headers: authorization ? { authorization } : {},
+
+    payload: body,
+  })
+}
+
+test("rejects invalid patient field bounds", async () => {
+  const { app, patients } = fixture()
+
+  try {
+    for (const body of [
+      { nome: " " },
+
+      { nome: "x".repeat(201) },
+
+      { municipio: " " },
+
+      { municipio: "x".repeat(121) },
+    ]) {
+      const response = await patch(app, body)
+
+      assert.equal(response.statusCode, 400)
+
+      assert.equal(patients[0].nome, "Pessoa A")
+
+      assert.equal(patients[0].municipio, "Recife")
+    }
+  } finally {
+    await app.close()
+  }
+})
+
+test("saves formatted identifiers as digits", async () => {
+  const { app, patients } = fixture()
+
+  try {
+    const response = await patch(app, {
+      nome: "Nome Novo",
+
+      cpf_cns: "987.654.321-00",
+
+      municipio: "Natal",
+    })
+
+    assert.equal(response.statusCode, 200)
+
+    assert.deepEqual(patients[0], {
+      id: 1,
+
+      nome: "Nome Novo",
+
+      cpf_cns: "98765432100",
+
+      municipio: "Natal",
+    })
+
+    assert.equal(response.json().cpf_cns, "98765432100")
+  } finally {
+    await app.close()
+  }
+})
+
+test("rejects formatting-equivalent identifiers owned by another patient", async () => {
+  const { app, patients } = fixture()
+
+  try {
+    const response = await patch(app, {
+      nome: "Não Salvar",
+
+      cpf_cns: "12345678909",
+
+      municipio: "Natal",
+    })
+
+    assert.equal(response.statusCode, 409)
+
+    assert.equal(response.json().error, "DUPLICATE_CPF_CNS")
+
+    assert.equal(patients[0].nome, "Pessoa A")
+
+    assert.equal(patients[0].cpf_cns, "98765432100")
+
+    assert.equal(patients[0].municipio, "Recife")
+  } finally {
+    await app.close()
+  }
+})
+
+test("rejects unauthenticated patient updates", async () => {
+  const { app, patients } = fixture()
+
+  try {
+    const response = await patch(app, { nome: "Não Salvar" }, 1, "")
+
+    assert.equal(response.statusCode, 401)
+
+    assert.equal(response.json().error, "UNAUTHORIZED")
+
+    assert.equal(patients[0].nome, "Pessoa A")
+  } finally {
+    await app.close()
+  }
+})
+
+test("rejects invalid CPF and CNS during updates", async () => {
+  const { app, patients } = fixture()
+
+  try {
+    for (const cpf_cns of [
+      "12345678900",
+      "512345678901230",
+      "abc",
+      "11111111111",
+    ]) {
+      const response = await patch(app, { cpf_cns })
+
+      assert.equal(response.statusCode, 400)
+
+      assert.equal(patients[0].cpf_cns, "98765432100")
+    }
+  } finally {
+    await app.close()
+  }
+})
+
+test("allows a patient to retain their own formatted identifier", async () => {
+  const { app, patients } = fixture()
+
+  try {
+    const response = await patch(
+      app,
+      {
+        nome: "Nome Atualizado",
+
+        cpf_cns: "12345678909",
+
+        municipio: "Olinda",
+      },
+      2,
+    )
+
+    assert.equal(response.statusCode, 200)
+
+    assert.equal(patients[1].cpf_cns, "12345678909")
+
+    assert.equal(patients[1].nome, "Nome Atualizado")
+  } finally {
+    await app.close()
+  }
+})
+
+test("reports a missing patient without changing existing records", async () => {
+  const { app, patients } = fixture()
+
+  try {
+    const response = await patch(app, { cpf_cns: "12345678909" }, 99)
+
+    assert.equal(response.statusCode, 404)
+
+    assert.equal(response.json().error, "NOT_FOUND")
+
+    assert.equal(patients.length, 2)
+  } finally {
+    await app.close()
+  }
+})
+
+test("reports database failures without changing the patient", async () => {
+  const { app, patients } = fixture({ failQuery: true })
+
+  try {
+    const response = await patch(app, {
+      nome: "Não Salvar",
+
+      cpf_cns: "98765432100",
+
+      municipio: "Natal",
+    })
+
+    assert.equal(response.statusCode, 500)
+
+    assert.equal(response.json().error, "INTERNAL_ERROR")
+
+    assert.equal(patients[0].nome, "Pessoa A")
+
+    assert.equal(patients[0].municipio, "Recife")
+  } finally {
+    await app.close()
+  }
+})
