@@ -7,6 +7,7 @@ import path from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import { test } from "node:test"
+import { loadConfigFromFile } from "vite"
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 
@@ -69,11 +70,16 @@ test("root development command serves frontend sources and preserves the API pro
   const packageJson = JSON.parse(readFileSync(path.join(projectRoot, "package.json"), "utf8"))
   assert.equal(packageJson.scripts.dev, "vite --config frontend/vite.config.ts")
 
-  const viteConfig = readFileSync(path.join(projectRoot, "frontend/vite.config.ts"), "utf8")
-  assert.match(
-    viteConfig,
-    /proxy:\s*{\s*['"]\/api['"]:\s*['"]http:\/\/127\.0\.0\.1:3001['"]/,
+  const loadedConfig = await loadConfigFromFile(
+    { command: "serve", mode: "development" },
+    path.join(projectRoot, "frontend/vite.config.ts"),
+    projectRoot,
   )
+  assert.ok(loadedConfig, "the Vite config must load")
+  assert.equal(loadedConfig.config.server?.host, "127.0.0.1")
+  const apiProxy = loadedConfig.config.server?.proxy?.["/api"]
+  assert.equal(typeof apiProxy, "object")
+  assert.equal(apiProxy.target, "http://127.0.0.1:3001")
 
   const portServer = createServer()
   await new Promise((resolve) => portServer.listen(0, "127.0.0.1", resolve))
@@ -293,9 +299,11 @@ test("root README links to the moved guides under docs", () => {
   }
 })
 
-test("frontend source remains independent of API calls", () => {
+test("connected screens use the shared same-origin API client", () => {
   const sourceRoot = path.join(projectRoot, "frontend/src")
   const sourceFiles = []
+  const apiClientPath = path.join(sourceRoot, "lib/api.ts")
+  const apiClient = readFileSync(apiClientPath, "utf8")
 
   function collectSourceFiles(directory) {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -312,6 +320,8 @@ test("frontend source remains independent of API calls", () => {
   assert.ok(sourceFiles.length > 0)
 
   for (const sourceFile of sourceFiles) {
+    if (sourceFile === apiClientPath) continue
+
     const source = readFileSync(sourceFile, "utf8")
     assert.doesNotMatch(
       source,
@@ -319,4 +329,13 @@ test("frontend source remains independent of API calls", () => {
       sourceFile,
     )
   }
+
+  for (const screen of ["Dashboard.tsx", "Pacientes.tsx", "Cadastro.tsx"]) {
+    const source = readFileSync(path.join(sourceRoot, "components", screen), "utf8")
+    assert.match(source, /from ['"]\.\.\/lib\/api['"]/, `${screen} must use the shared API client`)
+  }
+
+  assert.match(apiClient, /return fetch\(path,/)
+  assert.match(apiClient, /["'`]\/api\/admissions/)
+  assert.doesNotMatch(apiClient, /Authorization\s*:/i)
 })

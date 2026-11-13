@@ -66,11 +66,11 @@ test("existing API retains guard and protected clinical routes", () => {
   const api = readFileSync(path.join(projectRoot, "backend/server/api.ts"), "utf8")
   const guardStart = api.indexOf('app.addHook("onRequest"')
   assert.notEqual(guardStart, -1, "an onRequest authorization hook must be registered")
-  const guardEnd = api.indexOf("\n})", guardStart)
+  const guardEnd = api.indexOf("\n  app.setErrorHandler", guardStart)
   assert.notEqual(guardEnd, -1, "the authorization hook must be complete")
   const authorizationHook = api.slice(guardStart, guardEnd)
 
-  assert.match(authorizationHook, /isAuthorized\(request\.headers\.authorization\)/)
+  assert.match(authorizationHook, /isAuthorized\(request\.headers\.authorization,\s*tokenBuffer\)/)
   assert.match(authorizationHook, /\.status\(401\)/)
   assert.match(authorizationHook, /request\.routeOptions\.url === "\/health"/)
   assert.match(api, /authorization\?\.startsWith\("Bearer "\)/)
