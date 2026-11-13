@@ -6,7 +6,7 @@
 
 ## Problem Statement
 
-This application will run as a module of a host system that already manages user registration. It must not own a duplicate user or session schema. The current API Bearer guard remains unchanged in this scope; integration with the host system is deferred.
+This application will run as a module of a host system that already manages user registration. It must not own a duplicate user or session schema. The current API Bearer guard remains unchanged; integration with the host system is deferred.
 
 ## Goals
 
@@ -36,7 +36,7 @@ This application will run as a module of a host system that already manages user
 
 | Assumption | Default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
-| The host-system authentication contract will be integrated later. | Keep current Bearer behavior in this change. | The user asked to keep Bearer while the host integration is deferred. | y - user selected `keep_bearer` |
+| The host-system authentication contract will be integrated later. | Keep current Bearer behavior in this change. | The user asked to keep Bearer while host integration is deferred. | y - user selected `keep_bearer` |
 | Physical database tables are not part of this removal. | Do not connect to or alter a database. | The user selected `schema_only`. | y - user selected `schema_only` |
 
 **Open questions:** none for the approved scope.
@@ -67,12 +67,14 @@ This application will run as a module of a host system that already manages user
 | HOSTAUTH-04 | System docs assign registration and identity to host system and defer integration | Verified |
 | HOSTAUTH-05 | Existing Bearer guard and clinical routes remain | Verified |
 
+**Coverage**: 5 total, 5 mapped to checks, 0 unmapped.
+
 ## Sources
 
 - User request: “excluir as tabelas de usuario e sessões e faça as devidas modificações nos documentos, pois esse sistema será um módulo para outro sistema com cadastro já existente”
 - User decisions: `scope=schema_only`; documentation in `docs/sistema.md` and `docs/specs/features/auth-cookie-schema/`; `apiAuth=keep_bearer`.
-- `backend/prisma/schema.prisma`, `backend/tests/auth-schema.test.mjs`, and `backend/generated/prisma/` - current local auth schema and generated client.
-- `docs/sistema.md` - current architecture and authentication documentation.
+- `backend/prisma/schema.prisma`, `backend/tests/auth-schema.test.mjs`, and `backend/generated/prisma/` - local schema, tests, and generated client.
+- `docs/sistema.md` - system architecture and authentication documentation.
 
 ## Checks
 
@@ -82,20 +84,20 @@ This application will run as a module of a host system that already manages user
 
 **Run api-auth**: `node --test --test-name-pattern=rejects --test-reporter=tap backend/tests/api-read.test.mjs`
 
-**C1** - The schema has no local auth enum or models, and preserves clinical models.
+**C1** - The schema has no local auth enum or models and preserves clinical models.
 Proof: run schema | `ok 1 - schema omits local authentication models and retains clinical models`
 
-**C2** - The regenerated public Prisma client has no local auth model or enum exports or metadata.
+**C2** - The generated client omits local auth model and enum exports and metadata.
 Proof: run schema | `ok 2 - generated Prisma client omits local authentication exports`
 
-**C3** - Prisma validation and generation pass without generating or applying a database migration.
-Proof: run schema | `ok 3 - Prisma schema validates and generates without a migration`
+**C3** - Prisma validation and generation pass, and the client retains clinical model exports without migration.
+Proof: run schema | `ok 3 - generated Prisma client retains clinical model exports`
 
-**C4** - Documentation states that the host system owns user identity and that integration remains deferred.
-Proof: run schema | `ok 4 - documentation delegates identity to the host system`
+**C4** - Documentation delegates user identity to the host system and defers integration.
+Proof: run schema | `ok 4 - documentation delegates user identity to the host system`
 
-**C5** - The API keeps its current Bearer guard and protected clinical routes.
-Proof: run schema | `ok 5 - existing API keeps Bearer and protected read routes`
+**C5** - The API retains its current Bearer guard and protected clinical routes.
+Proof: run schema | `ok 5 - existing API retains guard and protected clinical routes`
 Proof: run api-auth | `ok 1 - rejects missing and invalid`
 
 ## Handoff

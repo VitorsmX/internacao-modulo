@@ -62,7 +62,7 @@ test("documentation delegates user identity to the host system", () => {
   assert.match(docs, /API usa.*token Bearer/i)
 })
 
-test("existing API keeps Bearer guard and protected clinical routes", () => {
+test("existing API retains guard and protected clinical routes", () => {
   const api = readFileSync(path.join(projectRoot, "backend/server/api.ts"), "utf8")
   const guardStart = api.indexOf('app.addHook("onRequest"')
   assert.notEqual(guardStart, -1, "an onRequest authorization hook must be registered")
