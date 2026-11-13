@@ -292,6 +292,18 @@ export type ClinicasScalarRelationFilter = {
   isNot?: Prisma.ClinicasWhereInput
 }
 
+export type StringFieldUpdateOperationsInput = {
+  set?: string
+}
+
+export type IntFieldUpdateOperationsInput = {
+  set?: number
+  increment?: number
+  decrement?: number
+  multiply?: number
+  divide?: number
+}
+
 export type ClinicasCreateNestedOneWithoutInternacoesInput = {
   create?: Prisma.XOR<Prisma.ClinicasCreateWithoutInternacoesInput, Prisma.ClinicasUncheckedCreateWithoutInternacoesInput>
   connectOrCreate?: Prisma.ClinicasCreateOrConnectWithoutInternacoesInput

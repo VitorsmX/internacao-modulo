@@ -397,8 +397,6 @@ type FieldRefInputType<Model, FieldType> = Model extends never ? never : FieldRe
 
 
 export const ModelName = {
-  Usuarios: 'Usuarios',
-  Sessoes: 'Sessoes',
   Clinicas: 'Clinicas',
   Pacientes: 'Pacientes',
   Internacoes: 'Internacoes'
@@ -417,158 +415,10 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "usuarios" | "sessoes" | "clinicas" | "pacientes" | "internacoes"
+    modelProps: "clinicas" | "pacientes" | "internacoes"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
-    Usuarios: {
-      payload: Prisma.$UsuariosPayload<ExtArgs>
-      fields: Prisma.UsuariosFieldRefs
-      operations: {
-        findUnique: {
-          args: Prisma.UsuariosFindUniqueArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsuariosPayload> | null
-        }
-        findUniqueOrThrow: {
-          args: Prisma.UsuariosFindUniqueOrThrowArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsuariosPayload>
-        }
-        findFirst: {
-          args: Prisma.UsuariosFindFirstArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsuariosPayload> | null
-        }
-        findFirstOrThrow: {
-          args: Prisma.UsuariosFindFirstOrThrowArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsuariosPayload>
-        }
-        findMany: {
-          args: Prisma.UsuariosFindManyArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsuariosPayload>[]
-        }
-        create: {
-          args: Prisma.UsuariosCreateArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsuariosPayload>
-        }
-        createMany: {
-          args: Prisma.UsuariosCreateManyArgs<ExtArgs>
-          result: BatchPayload
-        }
-        createManyAndReturn: {
-          args: Prisma.UsuariosCreateManyAndReturnArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsuariosPayload>[]
-        }
-        delete: {
-          args: Prisma.UsuariosDeleteArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsuariosPayload>
-        }
-        update: {
-          args: Prisma.UsuariosUpdateArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsuariosPayload>
-        }
-        deleteMany: {
-          args: Prisma.UsuariosDeleteManyArgs<ExtArgs>
-          result: BatchPayload
-        }
-        updateMany: {
-          args: Prisma.UsuariosUpdateManyArgs<ExtArgs>
-          result: BatchPayload
-        }
-        updateManyAndReturn: {
-          args: Prisma.UsuariosUpdateManyAndReturnArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsuariosPayload>[]
-        }
-        upsert: {
-          args: Prisma.UsuariosUpsertArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$UsuariosPayload>
-        }
-        aggregate: {
-          args: Prisma.UsuariosAggregateArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.AggregateUsuarios>
-        }
-        groupBy: {
-          args: Prisma.UsuariosGroupByArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.UsuariosGroupByOutputType>[]
-        }
-        count: {
-          args: Prisma.UsuariosCountArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.UsuariosCountAggregateOutputType> | number
-        }
-      }
-    }
-    Sessoes: {
-      payload: Prisma.$SessoesPayload<ExtArgs>
-      fields: Prisma.SessoesFieldRefs
-      operations: {
-        findUnique: {
-          args: Prisma.SessoesFindUniqueArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$SessoesPayload> | null
-        }
-        findUniqueOrThrow: {
-          args: Prisma.SessoesFindUniqueOrThrowArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$SessoesPayload>
-        }
-        findFirst: {
-          args: Prisma.SessoesFindFirstArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$SessoesPayload> | null
-        }
-        findFirstOrThrow: {
-          args: Prisma.SessoesFindFirstOrThrowArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$SessoesPayload>
-        }
-        findMany: {
-          args: Prisma.SessoesFindManyArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$SessoesPayload>[]
-        }
-        create: {
-          args: Prisma.SessoesCreateArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$SessoesPayload>
-        }
-        createMany: {
-          args: Prisma.SessoesCreateManyArgs<ExtArgs>
-          result: BatchPayload
-        }
-        createManyAndReturn: {
-          args: Prisma.SessoesCreateManyAndReturnArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$SessoesPayload>[]
-        }
-        delete: {
-          args: Prisma.SessoesDeleteArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$SessoesPayload>
-        }
-        update: {
-          args: Prisma.SessoesUpdateArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$SessoesPayload>
-        }
-        deleteMany: {
-          args: Prisma.SessoesDeleteManyArgs<ExtArgs>
-          result: BatchPayload
-        }
-        updateMany: {
-          args: Prisma.SessoesUpdateManyArgs<ExtArgs>
-          result: BatchPayload
-        }
-        updateManyAndReturn: {
-          args: Prisma.SessoesUpdateManyAndReturnArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$SessoesPayload>[]
-        }
-        upsert: {
-          args: Prisma.SessoesUpsertArgs<ExtArgs>
-          result: runtime.Types.Utils.PayloadToResult<Prisma.$SessoesPayload>
-        }
-        aggregate: {
-          args: Prisma.SessoesAggregateArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.AggregateSessoes>
-        }
-        groupBy: {
-          args: Prisma.SessoesGroupByArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.SessoesGroupByOutputType>[]
-        }
-        count: {
-          args: Prisma.SessoesCountArgs<ExtArgs>
-          result: runtime.Types.Utils.Optional<Prisma.SessoesCountAggregateOutputType> | number
-        }
-      }
-    }
     Clinicas: {
       payload: Prisma.$ClinicasPayload<ExtArgs>
       fields: Prisma.ClinicasFieldRefs
@@ -830,31 +680,6 @@ export const TransactionIsolationLevel = runtime.makeStrictEnum({
 export type TransactionIsolationLevel = (typeof TransactionIsolationLevel)[keyof typeof TransactionIsolationLevel]
 
 
-export const UsuariosScalarFieldEnum = {
-  id: 'id',
-  email: 'email',
-  senha_hash: 'senha_hash',
-  perfil: 'perfil',
-  ativo: 'ativo',
-  criado_em: 'criado_em',
-  atualizado_em: 'atualizado_em'
-} as const
-
-export type UsuariosScalarFieldEnum = (typeof UsuariosScalarFieldEnum)[keyof typeof UsuariosScalarFieldEnum]
-
-
-export const SessoesScalarFieldEnum = {
-  id: 'id',
-  usuario_id: 'usuario_id',
-  token_hash: 'token_hash',
-  criada_em: 'criada_em',
-  expira_em: 'expira_em',
-  revogada_em: 'revogada_em'
-} as const
-
-export type SessoesScalarFieldEnum = (typeof SessoesScalarFieldEnum)[keyof typeof SessoesScalarFieldEnum]
-
-
 export const ClinicasScalarFieldEnum = {
   id: 'id',
   nome: 'nome'
@@ -941,27 +766,6 @@ export type StringFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 
  * Reference to a field of type 'String[]'
  */
 export type ListStringFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'String[]'>
-    
-
-
-/**
- * Reference to a field of type 'PerfilUsuario'
- */
-export type EnumPerfilUsuarioFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'PerfilUsuario'>
-    
-
-
-/**
- * Reference to a field of type 'PerfilUsuario[]'
- */
-export type ListEnumPerfilUsuarioFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'PerfilUsuario[]'>
-    
-
-
-/**
- * Reference to a field of type 'Boolean'
- */
-export type BooleanFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Boolean'>
     
 
 
@@ -1157,8 +961,6 @@ export interface PrismaClientOptionsWithAdapter extends PrismaClientBaseOptions 
  */
 export type PrismaClientOptions = PrismaClientOptionsWithAccelerateUrl | PrismaClientOptionsWithAdapter
 export type GlobalOmitConfig = {
-  usuarios?: Prisma.UsuariosOmit
-  sessoes?: Prisma.SessoesOmit
   clinicas?: Prisma.ClinicasOmit
   pacientes?: Prisma.PacientesOmit
   internacoes?: Prisma.InternacoesOmit

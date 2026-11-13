@@ -8,8 +8,6 @@
  *
  * 🟢 You can import this file directly.
  */
-export type * from './models/Usuarios.ts'
-export type * from './models/Sessoes.ts'
 export type * from './models/Clinicas.ts'
 export type * from './models/Pacientes.ts'
 export type * from './models/Internacoes.ts'

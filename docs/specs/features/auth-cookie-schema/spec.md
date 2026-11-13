@@ -1,88 +1,78 @@
-# Authentication Schema for Cookie Sessions
+# Delegating User Identity to the Host System
 
-**Approved**: 2026-11-11 - user: "Aprovar especificação"
+**Status**: Approved; supersedes the earlier local user/session schema scope.
+**Previous approval (superseded)**: 2026-11-11 - user: "Aprovar especificação"
+**Approved**: 2026-11-13 - user: "Aprovo a especificação; pode executar"
 
 ## Problem Statement
 
-The Prisma schema currently contains only clinical records. The next authentication phase will use HTTP cookies, so the schema needs users and persisted sessions before that implementation begins.
+This application will run as a module of a host system that already manages user registration. It must not own a duplicate user or session schema. The current API Bearer guard remains unchanged in this scope; integration with the host system is deferred.
 
 ## Goals
 
-- [x] Define role, user, and persisted-session schema structures for later cookie authentication.
-- [x] Validate the schema and generate Prisma types without applying a database migration.
+- Remove the local `PerfilUsuario`, `Usuarios`, and `Sessoes` Prisma definitions and generated client artifacts.
+- Document that user registration and identity are owned by the host system.
+- Preserve the current API Bearer guard and clinical data models.
+- Validate and regenerate Prisma client without creating or applying a database migration.
 
 ## Out of Scope
 
 | Feature | Reason |
 | --- | --- |
-| Replacing Bearer authentication or implementing cookies | The user requested schema structures only. |
-| Generating or applying a database migration | The user selected schema-only changes. |
-| Editing application guides or other project documentation | The user requested no documentation updates for now. |
-| Login, logout, password hashing, authorization, or session lifecycle code | These belong to the later HTTP/cookie migration. |
+| Dropping physical database tables or changing database contents | The user selected schema/code-only changes without database changes. |
+| Integrating host-system authentication or changing the Bearer guard | The user chose to keep current Bearer behavior; integration is a separate step. |
+| Login, logout, cookies, or local user/session management | The host system already owns registration and this module will not duplicate it. |
+| Updating documents outside `docs/sistema.md` and this feature's TLC artifacts | The user selected these documentation locations. |
 
----
+## Decisions
+
+| Decision | Selection |
+| --- | --- |
+| Database scope | Schema and generated client only; do not alter the database or create/apply a migration. |
+| Documentation | Update `docs/sistema.md` and `docs/specs/features/auth-cookie-schema/`. |
+| API authentication | Keep the current Bearer guard and document that host authentication integration is not implemented here. |
 
 ## Assumptions & Open Questions
 
-| Assumption / decision | Chosen default | Rationale | Confirmed? |
+| Assumption | Default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
-| Authentication persistence | Add `Usuarios` and database-backed `Sessoes` models for opaque cookie sessions. | The user selected persisted database sessions. | y - user selected `db_sessions` |
-| User identity and account fields | Unique e-mail, `senha_hash`, `ativo`, and created/updated timestamps. | The user selected `email_password`; the account fields were included in the approved proposal. | y - user selected `email_password` and approved the scope |
-| User roles | `PerfilUsuario` contains `ADMIN` and `OPERADOR`; new users default to `OPERADOR`. | The user selected `admin_operator` and approved the proposed default. | y - user approved the scope |
-| Session record | Store a unique token hash, user relation, creation, expiration, and optional revocation timestamps; cascade session deletion with user deletion. | The user approved the proposed session model; expiration and revocation support future server-side session control. | y - user approved the scope |
-| Database changes | Update only the Prisma schema and generate the client; do not create or apply a migration. | The user selected `schema_only`. | y - user selected `schema_only` |
-| Documentation | Do not edit system guides; create only TLC feature artifacts required by the approved workflow. | The user selected `allow` for only those artifacts. | y - user selected `allow` |
+| The host-system authentication contract will be integrated later. | Keep current Bearer behavior in this change. | The user asked to keep Bearer while the host integration is deferred. | y - user selected `keep_bearer` |
+| Physical database tables are not part of this removal. | Do not connect to or alter a database. | The user selected `schema_only`. | y - user selected `schema_only` |
 
-**Open questions:** none - all decisions for this schema-only change were approved.
-
----
+**Open questions:** none for the approved scope.
 
 ## User Stories
 
-### P1: Preparing the schema for cookie sessions ⭐ MVP
+### P1: Delegating user identity to the host system ⭐ MVP
 
-**User Story**: As a developer, I want user roles and persisted session models in Prisma so that the later HTTP-cookie migration can build on a validated schema.
+**User Story**: As the maintainer of a module within a larger system, I want this module to avoid owning duplicate user and session models so the host system remains the source of user identity.
 
-**Why P1**: These database structures are the requested prerequisite for the upcoming authentication migration.
+**Why P1**: The host system already provides user registration.
 
-**Acceptance Criteria**:
+## Acceptance Criteria
 
-1. The Prisma schema SHALL define `PerfilUsuario` with exactly `ADMIN` and `OPERADOR`.
-2. The Prisma schema SHALL define `Usuarios` with an auto-increment integer primary key, unique e-mail, password-hash field, `PerfilUsuario` defaulting to `OPERADOR`, active flag defaulting to true, and created/updated timestamps.
-3. The Prisma schema SHALL define `Sessoes` with an auto-increment integer primary key, unique token-hash field, required user foreign key, creation and expiration timestamps, nullable revocation timestamp, a user relation that cascades deletion, and indexes on user and expiration.
-4. WHEN Prisma validates and generates the client from the backend schema THEN the system SHALL expose generated `Usuarios`, `Sessoes`, and `PerfilUsuario` types without requiring a migration to be applied.
-5. The API SHALL retain its existing Bearer authorization guard and protected patient, clinic, and admission routes.
-
-**Independent Test**: Run Prisma validation and client generation, confirm the generated models and enum, and inspect the server diff to ensure authentication code remains unchanged.
-
-## Edge Cases
-
-- IF a session is revoked THEN the schema SHALL permit `revogada_em` to remain null or contain a timestamp.
-- IF a user is deleted THEN the related session rows SHALL be deleted through the declared cascade relation.
-- IF a session's expiry needs querying THEN the schema SHALL provide an index on `expira_em`.
+1. The Prisma schema SHALL NOT define `PerfilUsuario`, `Usuarios`, or `Sessoes`.
+2. WHEN the Prisma client is generated from the schema THEN its public client and generated model metadata SHALL NOT expose `PerfilUsuario`, `Usuarios`, or `Sessoes`.
+3. WHEN Prisma validates the schema and generates the client THEN existing clinical models SHALL remain available, without creating or applying a database migration.
+4. The system documentation SHALL state that registration and user identity are managed by the host system, that this module has no local user/session tables, and that host authentication integration is deferred.
+5. The API SHALL retain its existing Bearer authentication guard and protected patient, clinic, and admission routes.
 
 ## Requirement Traceability
 
-| Requirement ID | Story | Phase | Status |
-| --- | --- | --- | --- |
-| AUTHSC-01 | P1: Preparing the schema for cookie sessions | Execute | Verified |
-| AUTHSC-02 | P1: Preparing the schema for cookie sessions | Execute | Verified |
-| AUTHSC-03 | P1: Preparing the schema for cookie sessions | Execute | Verified |
-| AUTHSC-04 | P1: Preparing the schema for cookie sessions | Execute | Verified |
-| AUTHSC-05 | P1: Preparing the schema for cookie sessions | Execute | Verified |
-
-**Coverage**: 5 total, 5 mapped to execution checks, 0 unmapped.
-
-## Differences from the source
-
-Not applicable; no UI or external reference source was provided.
+| Requirement ID | Acceptance Criterion | Status |
+| --- | --- | --- |
+| HOSTAUTH-01 | No local auth enum or models in Prisma schema | Verified |
+| HOSTAUTH-02 | Generated Prisma client exposes no local auth models or enum | Verified |
+| HOSTAUTH-03 | Prisma validates and generates while clinical models remain; no migration | Verified |
+| HOSTAUTH-04 | System docs assign registration and identity to host system and defer integration | Verified |
+| HOSTAUTH-05 | Existing Bearer guard and clinical routes remain | Verified |
 
 ## Sources
 
-- User request: “irei fazer a migração para http e cookies, poderia adicionar enums e modelos para o schema, não precisa alterar a documentação por enquanto”
-- User-approved scope: persisted database sessions; e-mail and password-hash user fields; `ADMIN` and `OPERADOR` roles; schema-only, no migration; no general documentation edits.
-- `backend/prisma/schema.prisma` - existing model and field conventions.
-- `backend/prisma.config.ts` and `package.json` - Prisma validation and generation commands.
+- User request: “excluir as tabelas de usuario e sessões e faça as devidas modificações nos documentos, pois esse sistema será um módulo para outro sistema com cadastro já existente”
+- User decisions: `scope=schema_only`; documentation in `docs/sistema.md` and `docs/specs/features/auth-cookie-schema/`; `apiAuth=keep_bearer`.
+- `backend/prisma/schema.prisma`, `backend/tests/auth-schema.test.mjs`, and `backend/generated/prisma/` - current local auth schema and generated client.
+- `docs/sistema.md` - current architecture and authentication documentation.
 
 ## Checks
 
@@ -92,28 +82,22 @@ Not applicable; no UI or external reference source was provided.
 
 **Run api-auth**: `node --test --test-name-pattern=rejects --test-reporter=tap backend/tests/api-read.test.mjs`
 
-**C1** - The schema defines the exact requested role enum and account defaults and fields.
-Proof: run schema | `ok 1 - authentication schema defines the role enum and user fields`
+**C1** - The schema has no local auth enum or models, and preserves clinical models.
+Proof: run schema | `ok 1 - schema omits local authentication models and retains clinical models`
 
-**C2** - The schema defines persisted sessions, token-hash uniqueness, expiry/revocation fields, cascade deletion, and indexes.
-Proof: run schema | `ok 2 - authentication schema defines persisted sessions and lifecycle fields`
+**C2** - The regenerated public Prisma client has no local auth model or enum exports or metadata.
+Proof: run schema | `ok 2 - generated Prisma client omits local authentication exports`
 
-**C3** - Prisma accepts the schema and generates the requested models and enum without a database migration.
-Proof: run schema | `ok 3 - Prisma client exposes authentication models and role enum`
+**C3** - Prisma validation and generation pass without generating or applying a database migration.
+Proof: run schema | `ok 3 - Prisma schema validates and generates without a migration`
 
-**C4** - The existing API retains Bearer authentication and routes; this schema change does not edit its implementation.
-Proof: run schema | `ok 4 - existing API keeps Bearer authentication and protected read routes`
+**C4** - Documentation states that the host system owns user identity and that integration remains deferred.
+Proof: run schema | `ok 4 - documentation delegates identity to the host system`
 
+**C5** - The API keeps its current Bearer guard and protected clinical routes.
+Proof: run schema | `ok 5 - existing API keeps Bearer and protected read routes`
 Proof: run api-auth | `ok 1 - rejects missing and invalid`
-Proof: walk | `401 UNAUTHORIZED for requests without or with an invalid token on all protected read routes`
-
-**Success Criteria**:
-
-- [x] Prisma validation and client generation succeed with the new authentication schema.
-- [x] The four focused schema tests pass without applying migrations or changing API behavior.
-
-**Implementation evidence**: `pnpm exec prisma validate --config backend/prisma.config.ts`, `pnpm db:generate`, `node --test --test-reporter=tap backend/tests/auth-schema.test.mjs` (4/4), and `pnpm exec tsc --noEmit` passed. The existing migrations directory still contains only its pre-existing `20261109153946_init` migration.
 
 ## Handoff
 
-**Walked:** Started the local API with its configured environment. `GET /health` returned HTTP 200. Requests without a token and with an invalid token returned HTTP 401 `UNAUTHORIZED` for patient, clinic, and admission collection/detail routes. Stopped the temporary API process. This schema-only feature has no browser screen.
+No browser walk applies; this feature changes schema and documentation only.

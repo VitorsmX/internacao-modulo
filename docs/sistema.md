@@ -30,6 +30,8 @@ Os scripts de desenvolvimento e publicação do repositório foram atualizados p
 
 O frontend **não chama as rotas da API**. Portanto, os dados vistos nas telas não são os registros do PostgreSQL. As alterações feitas na interface se perdem ao recarregar ou fechar a página. O proxy `/api` do Vite está configurado para desenvolvimento, mas isso, por si só, não conecta a interface à API.
 
+Esta aplicação funciona como módulo de um sistema hospedeiro que já mantém o cadastro e a identidade dos usuários. O schema deste módulo não possui tabelas locais de usuários ou sessões; a integração da autenticação com o sistema hospedeiro fica para uma etapa futura. Até essa integração, a API continua protegida pelo token Bearer configurado no ambiente.
+
 ## Arquitetura
 
 ```text
@@ -202,6 +204,8 @@ O projeto não declara um comando de testes no `package.json`; use o comando `no
 
 ## Segurança e limites
 
+O cadastro e a identidade dos usuários pertencem ao sistema hospedeiro. Este módulo não mantém tabelas locais de usuários ou sessões. A integração da autenticação com o hospedeiro fica para uma etapa futura; até lá, a API continua usando seu token Bearer compartilhado.
+
 - A API usa um único token Bearer compartilhado. Não há login individual, perfis, autorização por usuário ou auditoria.
 - A API escuta em loopback, mas o servidor Vite de desenvolvimento usa `0.0.0.0` por padrão. Não exponha os servidores de desenvolvimento a redes não confiáveis.
 - Não incorpore `API_BEARER_TOKEN` no bundle do navegador ou em variáveis `VITE_*`.
@@ -234,7 +238,7 @@ Esses controles não são suficientes para disponibilizar dados de saúde em pro
 | `frontend/public/` | Assets estáticos da interface. |
 | `frontend/public/dist/` | Saída gerada do build; não contém a fonte dos assets. |
 | `backend/server/api.ts` | Servidor Fastify, autenticação, validação e rotas HTTP. |
-| `backend/prisma/schema.prisma` | Modelos e relações do banco. |
+| `backend/prisma/schema.prisma` | Modelos e relações clínicas locais; não inclui usuários ou sessões. |
 | `backend/prisma.config.ts` | Caminhos de schema, migrações e seed; carrega `DATABASE_URL`. |
 | `backend/prisma/migrations/` | Histórico de migrações do banco. |
 | `backend/prisma/seed.ts` | Parser e importador do CSV. |

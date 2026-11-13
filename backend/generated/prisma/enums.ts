@@ -15,11 +15,3 @@ export const StatusInternacao = {
 } as const
 
 export type StatusInternacao = (typeof StatusInternacao)[keyof typeof StatusInternacao]
-
-
-export const PerfilUsuario = {
-  ADMIN: 'ADMIN',
-  OPERADOR: 'OPERADOR'
-} as const
-
-export type PerfilUsuario = (typeof PerfilUsuario)[keyof typeof PerfilUsuario]

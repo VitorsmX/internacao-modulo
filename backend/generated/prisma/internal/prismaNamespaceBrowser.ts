@@ -51,8 +51,6 @@ export const AnyNull = runtime.AnyNull
 
 
 export const ModelName = {
-  Usuarios: 'Usuarios',
-  Sessoes: 'Sessoes',
   Clinicas: 'Clinicas',
   Pacientes: 'Pacientes',
   Internacoes: 'Internacoes'
@@ -72,31 +70,6 @@ export const TransactionIsolationLevel = runtime.makeStrictEnum({
 } as const)
 
 export type TransactionIsolationLevel = (typeof TransactionIsolationLevel)[keyof typeof TransactionIsolationLevel]
-
-
-export const UsuariosScalarFieldEnum = {
-  id: 'id',
-  email: 'email',
-  senha_hash: 'senha_hash',
-  perfil: 'perfil',
-  ativo: 'ativo',
-  criado_em: 'criado_em',
-  atualizado_em: 'atualizado_em'
-} as const
-
-export type UsuariosScalarFieldEnum = (typeof UsuariosScalarFieldEnum)[keyof typeof UsuariosScalarFieldEnum]
-
-
-export const SessoesScalarFieldEnum = {
-  id: 'id',
-  usuario_id: 'usuario_id',
-  token_hash: 'token_hash',
-  criada_em: 'criada_em',
-  expira_em: 'expira_em',
-  revogada_em: 'revogada_em'
-} as const
-
-export type SessoesScalarFieldEnum = (typeof SessoesScalarFieldEnum)[keyof typeof SessoesScalarFieldEnum]
 
 
 export const ClinicasScalarFieldEnum = {

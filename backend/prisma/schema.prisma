@@ -12,35 +12,6 @@ enum StatusInternacao {
   Alta
 }
 
-enum PerfilUsuario {
-  ADMIN
-  OPERADOR
-}
-
-model Usuarios {
-  id            Int           @id @default(autoincrement())
-  email         String        @unique @db.VarChar(254)
-  senha_hash    String        @db.VarChar(255)
-  perfil        PerfilUsuario @default(OPERADOR)
-  ativo         Boolean       @default(true)
-  criado_em     DateTime      @default(now()) @db.Timestamptz(6)
-  atualizado_em DateTime      @updatedAt @db.Timestamptz(6)
-  sessoes       Sessoes[]
-}
-
-model Sessoes {
-  id          Int       @id @default(autoincrement())
-  usuario_id  Int
-  token_hash  String    @unique @db.Char(64)
-  criada_em   DateTime  @default(now()) @db.Timestamptz(6)
-  expira_em   DateTime  @db.Timestamptz(6)
-  revogada_em DateTime? @db.Timestamptz(6)
-  usuario     Usuarios  @relation(fields: [usuario_id], references: [id], onDelete: Cascade)
-
-  @@index([usuario_id])
-  @@index([expira_em])
-}
-
 model Clinicas {
   id          Int           @id @default(autoincrement())
   nome        String        @unique @db.VarChar(100)

@@ -500,6 +500,14 @@ export type InternacoesUncheckedUpdateManyWithoutPacienteNestedInput = {
   deleteMany?: Prisma.InternacoesScalarWhereInput | Prisma.InternacoesScalarWhereInput[]
 }
 
+export type DateTimeFieldUpdateOperationsInput = {
+  set?: Date | string
+}
+
+export type NullableDateTimeFieldUpdateOperationsInput = {
+  set?: Date | string | null
+}
+
 export type NullableStringFieldUpdateOperationsInput = {
   set?: string | null
 }
