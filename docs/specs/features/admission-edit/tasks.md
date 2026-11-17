@@ -89,8 +89,8 @@ T1 → T2 → T3
 
 **Done when**:
 
-- [ ] Documentation matches implemented update behavior and its limits.
-- [ ] Build and document review pass.
+- [x] Documentation matches implemented update behavior and its limits.
+- [x] Build and document review pass.
 
 **Tests**: none
 **Gate**: build

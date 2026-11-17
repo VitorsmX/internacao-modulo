@@ -80,6 +80,16 @@ equivalentes com formatação diferente.
 - `PATCH /api/admissions/:id` — atualiza parcialmente os mesmos campos e
   valida as datas e o status em conjunto.
 
+Na lista de pacientes, a ação **Internação** edita a clínica, a data de
+internação, o status e a data e o tipo de alta da internação selecionada.
+Para `Alta`, a data de alta é obrigatória e não pode ser anterior à data de
+internação; o tipo é opcional e tem limite de 100 caracteres. Ao retornar para
+`Internado`, a tela envia `null` para a data e o tipo de alta. Depois de salvar,
+a lista é recarregada com a página e os filtros ativos.
+
+Não há detecção de conflitos entre edições simultâneas: a última gravação
+bem-sucedida pode sobrescrever alterações anteriores.
+
 Não há exclusão de internação pela API, para evitar apagar registros clínicos
 sem uma política de auditoria e retenção.
 
