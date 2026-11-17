@@ -29,6 +29,11 @@ const records = [
     data_internacao: new Date("2024-02-29T00:00:00Z"),
     status: "Alta",
   },
+  {
+    clinica_id: 1,
+    data_internacao: new Date("2024-03-01T00:00:00Z"),
+    status: "Internado",
+  },
 
   {
     clinica_id: 1,
@@ -105,7 +110,7 @@ test("aggregates daily admissions for each clinic", async () => {
         {
           clinica_id: 1,
           clinica_nome: "Centro",
-          dias: [{ data: "2024-02-28", total: 2 }],
+          dias: [{ data: "2024-02-28", total: 2 }, { data: "2024-03-01", total: 1 }],
         },
 
         {

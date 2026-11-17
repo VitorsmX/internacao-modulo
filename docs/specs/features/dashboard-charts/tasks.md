@@ -137,7 +137,7 @@ Proof: walk - view daily charts for multiple clinics from a synthetic API fixtur
 Proof: run backend | `ok 1 - aggregates daily admissions for each clinic`
 
 **C3** - Two dates form an inclusive range (DCHART-03, AC 3).
-Proof: run dates | `ok 1 - resolves chart periods`
+Proof: run backend | `ok 1 - aggregates daily admissions for each clinic`
 
 **C4** - Blank dates select today and preceding 29 days (DCHART-04, AC 4).
 Proof: run dates | `ok 1 - resolves chart periods`
@@ -187,8 +187,8 @@ Proof: run client | `ok 10 - requests daily admission counts`
 ## Handoff
 
 **Settled mid-build:** none.
-**Dispatched:** none.
-**Walked:** P1 - opened Painel against a browser-mocked API. Two charts appeared; the default query used the local 30-day window. With 2024-02-28 through 2024-03-01, Centro showed 0, 3, 0 including leap day; selecting Norte showed only its zero chart and sent its clinic and date filters. A 367-day period showed the limit while the summary request retained the full range. The CSV button remained enabled and produced a synthetic CSV blob and filename; the browser did not expose a download event, so file delivery was not verified. Reversed dates showed an error. A delayed request showed loading without charts, a failed request showed its error without charts, and an empty response showed the empty state. Period rules including partial dates were also tested independently. No real records were accessed or changed.
+**Dispatched:** independent Verifier at HEAD `c2b1beb`, returned FAIL with two findings.
+**Walked:** P1 - opened Painel against a browser-mocked API. Two charts appeared; the default query used the local 30-day window. With 2024-02-28 through 2024-03-01, Centro showed 0, 3, 0 including leap day; selecting Norte showed only its zero chart and sent its clinic and date filters. A 367-day period showed the limit while the summary request retained the full range. The CSV button remained enabled and produced a synthetic CSV blob and filename; the browser did not expose a download event, so file delivery was not verified. Reversed dates showed an error. A delayed request showed loading without charts, a failed request showed its error without charts, and an empty response showed the empty state. A MutationObserver monitored the filter transition with a delayed response and observed no prior-period chart. Period rules including partial dates were also tested independently. No real records were accessed or changed.
 
 ## Phase Execution Map
 

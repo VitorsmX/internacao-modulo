@@ -85,9 +85,12 @@ export default function Dashboard() {
   const [daily, setDaily] = useState<DailyAdmissions | null>(null)
   const [dailyLoading, setDailyLoading] = useState(false)
   const [dailyError, setDailyError] = useState('')
+  const [dailyKey, setDailyKey] = useState('')
   const period = chartPeriod(startDate, endDate, localToday())
   const chartStart = period.start
   const chartEnd = period.end
+  const chartKey = JSON.stringify([chartStart, chartEnd, clinicId, reload])
+  const currentDaily = dailyKey === chartKey
 
   useEffect(() => {
     let active = true
@@ -129,6 +132,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     let active = true
+    setDailyKey(chartKey)
     setDaily(null)
     setDailyError('')
     if (!chartStart || !chartEnd) {
@@ -145,7 +149,7 @@ export default function Dashboard() {
       .catch((cause: unknown) => { if (active) setDailyError(errorText(cause)) })
       .finally(() => { if (active) setDailyLoading(false) })
     return () => { active = false }
-  }, [chartStart, chartEnd, clinicId, reload])
+  }, [chartStart, chartEnd, clinicId, reload, chartKey])
 
   function resetFilters() {
     setStartDate('')
@@ -196,10 +200,10 @@ export default function Dashboard() {
         <h2 className="text-base font-semibold text-slate-800">Internações por dia e clínica</h2>
         {period.error === 'too-long' && <p role="status" className="text-sm text-amber-700">Selecione um período de até 366 dias para os gráficos.</p>}
         {period.error === 'reversed' && <p role="alert" className="text-sm text-red-700">A data inicial não pode ser posterior à data final.</p>}
-        {!period.error && dailyLoading && <p role="status" className="text-sm text-slate-500">Carregando gráficos…</p>}
-        {!period.error && dailyError && <div role="alert" className="text-sm text-red-700">Não foi possível carregar os gráficos. {dailyError} <Button variant="outline" onClick={() => setReload((value) => value + 1)}>Tentar novamente</Button></div>}
-        {!period.error && !dailyLoading && !dailyError && daily && daily.data.length === 0 && <p className="text-sm text-slate-500">Nenhuma clínica encontrada para os gráficos.</p>}
-        {!period.error && !dailyLoading && !dailyError && daily && chartStart && chartEnd && (
+        {!period.error && (!currentDaily || dailyLoading) && <p role="status" className="text-sm text-slate-500">Carregando gráficos…</p>}
+        {!period.error && currentDaily && dailyError && <div role="alert" className="text-sm text-red-700">Não foi possível carregar os gráficos. {dailyError} <Button variant="outline" onClick={() => setReload((value) => value + 1)}>Tentar novamente</Button></div>}
+        {!period.error && currentDaily && !dailyLoading && !dailyError && daily && daily.data.length === 0 && <p className="text-sm text-slate-500">Nenhuma clínica encontrada para os gráficos.</p>}
+        {!period.error && currentDaily && !dailyLoading && !dailyError && daily && chartStart && chartEnd && (
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
             {daily.data.map((clinic) => <DailyChart key={clinic.clinica_id} clinic={clinic} start={chartStart} end={chartEnd} />)}
           </div>
