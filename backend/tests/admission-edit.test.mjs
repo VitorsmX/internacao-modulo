@@ -73,6 +73,8 @@ test("updates the selected admission and records discharge", async () => {
 
   try {
     const originalOther = structuredClone(admissions[1])
+    const originalPatient = structuredClone(admissions[0].paciente)
+    const originalPatientId = admissions[0].paciente_id
 
     const response = await patch(app, 1, {
       clinica_id: 2,
@@ -102,7 +104,13 @@ test("updates the selected admission and records discharge", async () => {
 
     assert.equal(saved.tipo_alta, "Melhora")
 
-    assert.equal(saved.paciente.nome, "Pessoa")
+    assert.equal(saved.paciente_id, originalPatientId)
+
+    assert.deepEqual(saved.paciente, originalPatient)
+
+    assert.equal(admissions[0].paciente_id, originalPatientId)
+
+    assert.deepEqual(admissions[0].paciente, originalPatient)
 
     assert.deepEqual(admissions[1], originalOther)
 

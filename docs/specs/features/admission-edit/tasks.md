@@ -111,7 +111,7 @@ Proof: run client | `ok 8 - sends all admission fields in an update`
 Proof: run admission | `ok 1 - updates the selected admission and records discharge`
 
 **C5** - Reversal clears both discharge fields (ADMEDIT-05, AC 5).
-Proof: run admission | `ok 2 - reverses discharge and clears its fields`
+Proof: walk - switch an existing Alta admission to Internado, save and inspect both null PATCH fields and the refreshed row.
 
 **C6** - A missing clinic or admission date is rejected without sending (ADMEDIT-06, AC 6).
 Proof: walk - attempt to save without a clinic and without an admission date and inspect error and requests.
@@ -146,10 +146,13 @@ Proof: run admission | `ok 3 - rejects inconsistent admission dates`
 **C16** - API errors remain visible to the client (ADMEDIT-09, AC 9).
 Proof: run client | `ok 9 - preserves admission update errors`
 
+**C17** - The API persists cleared discharge fields on reversal (ADMEDIT-05, AC 5).
+Proof: run admission | `ok 2 - reverses discharge and clears its fields`
+
 ## Handoff
 
 **Settled mid-build:** none.
-**Dispatched:** none.
+**Dispatched:** independent Verifier at HEAD `edf79c5`, returned FAIL with two evidence findings.
 **Walked:** P1 - in Pacientes with an isolated browser API fixture, opened admission 1 of two admissions for the same patient; checked initial fields, cancelled and separately opened patient editing. Blank clinic and admission date, missing or earlier discharge date and 101-character type showed errors without a PATCH. A simulated HTTP 500 retained the draft and left fixture values unchanged. A held request disabled saving. A successful discharge on page 2 retained search, clinic and date filters in the reload request; only admission 1 changed. Reopened it, corrected clinic, admission date and discharge date, then reverted to Internado and observed null discharge fields and the refreshed row. The browser API is mocked; route tests use fake Prisma. No real patient records were changed.
 
 ## Phase Execution Map
