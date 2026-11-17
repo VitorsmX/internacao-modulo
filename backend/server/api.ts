@@ -864,6 +864,71 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
   )
 
   app.get<{ Querystring: AdmissionQuery }>(
+    "/api/admissions/daily",
+    {
+      schema: {
+        querystring: {
+          type: "object",
+          additionalProperties: false,
+          required: ["data_internacao_gte", "data_internacao_lte"],
+          properties: {
+            clinica_id: { type: "integer", minimum: 1 },
+            data_internacao_gte: {
+              type: "string",
+              pattern: "^\\d{4}-\\d{2}-\\d{2}$",
+            },
+            data_internacao_lte: {
+              type: "string",
+              pattern: "^\\d{4}-\\d{2}-\\d{2}$",
+            },
+          },
+        },
+      },
+    },
+    async (request) => {
+      const start = parseIsoDate(
+        request.query.data_internacao_gte,
+        "data_internacao_gte",
+      )!
+      const end = parseIsoDate(
+        request.query.data_internacao_lte,
+        "data_internacao_lte",
+      )!
+      const days = (end.getTime() - start.getTime()) / 86400000 + 1
+      if (days < 1 || days > 366) {
+        throw new InputError("Selecione um período válido de até 366 dias.")
+      }
+      const [clinics, groups] = await Promise.all([
+        prisma.clinicas.findMany({
+          where: request.query.clinica_id
+            ? { id: request.query.clinica_id }
+            : {},
+          select: { id: true, nome: true },
+          orderBy: { id: "asc" },
+        }),
+        prisma.internacoes.groupBy({
+          by: ["clinica_id", "data_internacao"],
+          where: admissionWhere(request.query),
+          _count: { _all: true },
+          orderBy: [{ clinica_id: "asc" }, { data_internacao: "asc" }],
+        }),
+      ])
+      return {
+        data: clinics.map((clinic) => ({
+          clinica_id: clinic.id,
+          clinica_nome: clinic.nome,
+          dias: groups
+            .filter((group) => group.clinica_id === clinic.id)
+            .map((group) => ({
+              data: group.data_internacao.toISOString().slice(0, 10),
+              total: group._count._all,
+            })),
+        })),
+      }
+    },
+  )
+
+  app.get<{ Querystring: AdmissionQuery }>(
     "/api/admissions",
     {
       schema: {
