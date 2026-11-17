@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Download } from 'lucide-react'
-import { ApiError, getAdmissionSummary, listClinics, type AdmissionSummary, type Clinic } from '../lib/api'
-import { Button, Card, Input, PageHeader } from './ui'
+import { ApiError, getAdmissionSummary, getDailyAdmissions, listClinics, type AdmissionSummary, type Clinic, type DailyAdmissions } from '../lib/api'
+import { chartPeriod, fillChartDays, localToday } from '../lib/dashboard-charts'
+import { Button, Card, Input, PageHeader, clinicStyle } from './ui'
 
 const selectClass = 'h-9 w-44 cursor-pointer rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-xs focus:border-sky-500 focus:outline-none focus:ring-3 focus:ring-sky-500/15'
 
@@ -44,6 +45,33 @@ function Metric({ label, value }: { label: string; value: number | null }) {
   )
 }
 
+function DailyChart({ clinic, start, end }: { clinic: DailyAdmissions['data'][number]; start: string; end: string }) {
+  const days = fillChartDays(start, end, clinic.dias)
+  const width = 320, height = 150, left = 32, bottom = 132
+  const max = Math.max(1, ...days.map((day) => day.total))
+  const points = days.map((day, index) => ({
+    ...day,
+    x: days.length === 1 ? (left + width - 10) / 2 : left + index * (width - left - 10) / (days.length - 1),
+    y: bottom - day.total / max * 110,
+  }))
+  const color = clinicStyle[clinic.clinica_nome as keyof typeof clinicStyle]?.stroke ?? '#0284c7'
+  return (
+    <Card>
+      <h3 className="font-semibold text-slate-800">{clinic.clinica_nome}</h3>
+      <p className="mt-1 text-xs text-slate-500">{days.reduce((sum, day) => sum + day.total, 0)} internações no período</p>
+      <svg viewBox={`0 0 ${width} ${height + 20}`} className="mt-3 w-full" role="img" aria-label={`Internações por dia - ${clinic.clinica_nome}`}>
+        <line x1={left} x2={width - 10} y1={bottom} y2={bottom} stroke="#cbd5e1" />
+        <text x={left - 6} y={bottom + 3} textAnchor="end" fontSize="9" fill="#64748b">0</text>
+        <text x={left - 6} y={25} textAnchor="end" fontSize="9" fill="#64748b">{max}</text>
+        <polyline points={points.map(({ x, y }) => `${x},${y}`).join(' ')} fill="none" stroke={color} strokeWidth="2" />
+        {points.map((point) => <circle key={point.data} cx={point.x} cy={point.y} r="3" fill="white" stroke={color} strokeWidth="2"><title>{`${point.data.split('-').reverse().join('/')}: ${point.total}`}</title></circle>)}
+        <text x={left} y={height + 5} fontSize="9" fill="#64748b">{start.split('-').reverse().join('/')}</text>
+        {start !== end && <text x={width - 10} y={height + 5} textAnchor="end" fontSize="9" fill="#64748b">{end.split('-').reverse().join('/')}</text>}
+      </svg>
+    </Card>
+  )
+}
+
 export default function Dashboard() {
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -54,6 +82,12 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
+  const [daily, setDaily] = useState<DailyAdmissions | null>(null)
+  const [dailyLoading, setDailyLoading] = useState(false)
+  const [dailyError, setDailyError] = useState('')
+  const period = chartPeriod(startDate, endDate, localToday())
+  const chartStart = period.start
+  const chartEnd = period.end
 
   useEffect(() => {
     let active = true
@@ -92,6 +126,26 @@ export default function Dashboard() {
       active = false
     }
   }, [startDate, endDate, clinicId, reload])
+
+  useEffect(() => {
+    let active = true
+    setDaily(null)
+    setDailyError('')
+    if (!chartStart || !chartEnd) {
+      setDailyLoading(false)
+      return () => { active = false }
+    }
+    setDailyLoading(true)
+    getDailyAdmissions({
+      clinica_id: clinicId ? Number(clinicId) : undefined,
+      data_internacao_gte: chartStart,
+      data_internacao_lte: chartEnd,
+    })
+      .then((result) => { if (active) setDaily(result) })
+      .catch((cause: unknown) => { if (active) setDailyError(errorText(cause)) })
+      .finally(() => { if (active) setDailyLoading(false) })
+    return () => { active = false }
+  }, [chartStart, chartEnd, clinicId, reload])
 
   function resetFilters() {
     setStartDate('')
@@ -137,6 +191,19 @@ export default function Dashboard() {
           <Metric label="Internados" value={summary?.internado ?? null} />
           <Metric label="Altas" value={summary?.alta ?? null} />
         </div>
+      </section>
+      <section className="space-y-3">
+        <h2 className="text-base font-semibold text-slate-800">Internações por dia e clínica</h2>
+        {period.error === 'too-long' && <p role="status" className="text-sm text-amber-700">Selecione um período de até 366 dias para os gráficos.</p>}
+        {period.error === 'reversed' && <p role="alert" className="text-sm text-red-700">A data inicial não pode ser posterior à data final.</p>}
+        {!period.error && dailyLoading && <p role="status" className="text-sm text-slate-500">Carregando gráficos…</p>}
+        {!period.error && dailyError && <div role="alert" className="text-sm text-red-700">Não foi possível carregar os gráficos. {dailyError} <Button variant="outline" onClick={() => setReload((value) => value + 1)}>Tentar novamente</Button></div>}
+        {!period.error && !dailyLoading && !dailyError && daily && daily.data.length === 0 && <p className="text-sm text-slate-500">Nenhuma clínica encontrada para os gráficos.</p>}
+        {!period.error && !dailyLoading && !dailyError && daily && chartStart && chartEnd && (
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+            {daily.data.map((clinic) => <DailyChart key={clinic.clinica_id} clinic={clinic} start={chartStart} end={chartEnd} />)}
+          </div>
+        )}
       </section>
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-slate-800">Internações por clínica</h2>

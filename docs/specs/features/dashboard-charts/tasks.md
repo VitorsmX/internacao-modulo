@@ -103,9 +103,9 @@ T1 → T2 → T3 → T4 → T5
 
 **Done when**:
 
-- [ ] Browser walk exercises charts, exact values, all date and clinic filters, zero days, long/reversed ranges, empty, loading and error states.
-- [ ] Existing summary and CSV remain available with their current filters.
-- [ ] Full gate passes using synthetic fixtures.
+- [x] Browser walk exercises charts, exact values, all date and clinic filters, zero days, long/reversed ranges, empty, loading and error states.
+- [x] Existing summary and CSV remain available with their current filters.
+- [x] Full gate passes using synthetic fixtures.
 
 **Tests**: e2e
 **Gate**: full
@@ -188,7 +188,7 @@ Proof: run client | `ok 10 - requests daily admission counts`
 
 **Settled mid-build:** none.
 **Dispatched:** none.
-**Walked:** not yet.
+**Walked:** P1 - opened Painel against a browser-mocked API. Two charts appeared; the default query used the local 30-day window. With 2024-02-28 through 2024-03-01, Centro showed 0, 3, 0 including leap day; selecting Norte showed only its zero chart and sent its clinic and date filters. A 367-day period showed the limit while the summary request retained the full range. The CSV button remained enabled and produced a synthetic CSV blob and filename; the browser did not expose a download event, so file delivery was not verified. Reversed dates showed an error. A delayed request showed loading without charts, a failed request showed its error without charts, and an empty response showed the empty state. Period rules including partial dates were also tested independently. No real records were accessed or changed.
 
 ## Phase Execution Map
 
