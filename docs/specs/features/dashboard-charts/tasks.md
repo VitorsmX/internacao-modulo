@@ -86,8 +86,8 @@ T1 → T2 → T3 → T4 → T5
 
 **Done when**:
 
-- [ ] Tests cover both dates, both partial dates, today default, inclusive bound, reversed dates, leap day and zero filling; at least 4 named tests pass.
-- [ ] Run dates and build pass.
+- [x] Tests cover both dates, both partial dates, today default, inclusive bound, reversed dates, leap day and zero filling; at least 4 named tests pass.
+- [x] Run dates and build pass.
 
 **Tests**: unit
 **Gate**: quick
