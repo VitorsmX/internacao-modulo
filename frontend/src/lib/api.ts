@@ -100,6 +100,17 @@ export interface AdmissionSummary {
   }>
 }
 
+export interface DailyAdmissions {
+  data: Array<{
+    clinica_id: number
+    clinica_nome: string
+    dias: Array<{
+      data: string
+      total: number
+    }>
+  }>
+}
+
 export interface PatientInput {
   nome: string
 
@@ -242,6 +253,19 @@ export async function getAdmissionSummary(
   return assertSuccessful<AdmissionSummary>(
     response,
 
+    await responseBody(response),
+  )
+}
+
+export async function getDailyAdmissions(query: {
+  data_internacao_gte: string
+  data_internacao_lte: string
+  clinica_id?: number
+}): Promise<DailyAdmissions> {
+  const response = await send(`/api/admissions/daily${queryString(query)}`)
+
+  return assertSuccessful<DailyAdmissions>(
+    response,
     await responseBody(response),
   )
 }

@@ -69,8 +69,8 @@ T1 → T2 → T3 → T4 → T5
 
 **Done when**:
 
-- [ ] Client test asserts path, filters, response and error; at least 10 client tests pass.
-- [ ] Run client and build pass.
+- [x] Client test asserts path, filters, response and error; at least 10 client tests pass.
+- [x] Run client and build pass.
 
 **Tests**: unit
 **Gate**: quick

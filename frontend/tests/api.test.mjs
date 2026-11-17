@@ -6,6 +6,7 @@ import {
   ApiError,
   createAdmission,
   getAdmissionSummary,
+  getDailyAdmissions,
   getAdmissionsCsv,
   listAdmissions,
   listClinics,
@@ -469,5 +470,56 @@ test("preserves admission update errors", async () => {
           error.message === "Data inválida.",
       )
     },
+  )
+})
+
+test("requests daily admission counts", async () => {
+  const result = {
+    data: [
+      {
+        clinica_id: 2,
+        clinica_nome: "Norte",
+        dias: [{ data: "2024-02-29", total: 3 }],
+      },
+    ],
+  }
+  await withMockedFetch(
+    async ({ url, init }) => {
+      const parsed = new URL(url, "http://localhost")
+      assert.equal(parsed.pathname, "/api/admissions/daily")
+      assert.equal(parsed.searchParams.get("data_internacao_gte"), "2024-02-01")
+      assert.equal(parsed.searchParams.get("data_internacao_lte"), "2024-02-29")
+      assert.equal(parsed.searchParams.get("clinica_id"), "2")
+      assert.equal(init.method, "GET")
+      return jsonResponse(result)
+    },
+    async () => {
+      assert.deepEqual(
+        await getDailyAdmissions({
+          data_internacao_gte: "2024-02-01",
+          data_internacao_lte: "2024-02-29",
+          clinica_id: 2,
+        }),
+        result,
+      )
+    },
+  )
+})
+
+test("preserves daily admission errors", async () => {
+  await withMockedFetch(
+    async () =>
+      jsonResponse({ error: "UNAUTHORIZED", message: "Acesso negado." }, 401),
+    async () =>
+      assert.rejects(
+        getDailyAdmissions({
+          data_internacao_gte: "2024-02-01",
+          data_internacao_lte: "2024-02-29",
+        }),
+        (error) =>
+          error instanceof ApiError &&
+          error.status === 401 &&
+          error.message === "Acesso negado.",
+      ),
   )
 })
