@@ -121,8 +121,8 @@ T1 → T2 → T3 → T4 → T5
 
 **Done when**:
 
-- [ ] Documentation accurately describes chart endpoint, periods and limits.
-- [ ] Build and document review pass.
+- [x] Documentation accurately describes chart endpoint, periods and limits.
+- [x] Build and document review pass.
 
 **Tests**: none
 **Gate**: build

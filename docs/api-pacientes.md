@@ -74,6 +74,10 @@ equivalentes com formatação diferente.
   clínica. Aceita filtros `status`, `paciente_id`, `clinica_id` e `search`
   (nome ou CPF/CNS do paciente).
 - `GET /api/admissions/:id` — consulta uma internação com paciente e clínica.
+- `GET /api/admissions/daily` — retorna contagens de internações por clínica e
+  data de internação, sem dados de pacientes. Exige `data_internacao_gte` e
+  `data_internacao_lte` em AAAA-MM-DD, com até 366 dias inclusivos; aceita
+  `clinica_id` opcional.
 - `POST /api/admissions` — registra internação. Campos obrigatórios:
   `paciente_id`, `clinica_id`, `data_internacao` (AAAA-MM-DD) e `status`.
   `data_alta` e `tipo_alta` são opcionais conforme o status.
@@ -89,6 +93,12 @@ a lista é recarregada com a página e os filtros ativos.
 
 Não há detecção de conflitos entre edições simultâneas: a última gravação
 bem-sucedida pode sobrescrever alterações anteriores.
+
+O painel apresenta os gráficos diários usando essa consulta. Sem datas
+selecionadas, os gráficos abrangem hoje e os 29 dias anteriores. Com apenas
+uma data, usam uma janela inclusiva de 30 dias a partir dela. Dias sem
+internações aparecem como zero. Períodos superiores a 366 dias exigem uma
+seleção menor para os gráficos, sem alterar os filtros do resumo ou do CSV.
 
 Não há exclusão de internação pela API, para evitar apagar registros clínicos
 sem uma política de auditoria e retenção.
