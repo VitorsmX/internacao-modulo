@@ -10,6 +10,7 @@ import {
   listAdmissions,
   listClinics,
   registerAdmission,
+  updateAdmission,
   updatePatient,
 } from "../src/lib/api.ts"
 
@@ -426,6 +427,46 @@ test("preserves duplicate patient update errors", async () => {
           error.status === 409 &&
           error.code === "DUPLICATE_CPF_CNS" &&
           error.message === "Já existe um paciente com esse CPF/CNS.",
+      )
+    },
+  )
+})
+
+test("sends all admission fields in an update", async () => {
+  const input = {
+    clinica_id: 4,
+    data_internacao: "2025-02-01",
+    status: "Alta",
+    data_alta: "2025-02-08",
+    tipo_alta: "Melhora",
+  }
+  const saved = { ...admission(8, "Ana"), ...input }
+  await withMockedFetch(
+    async ({ url, init }) => {
+      assert.equal(url, "/api/admissions/8")
+      assert.equal(init.method, "PATCH")
+      assert.deepEqual(JSON.parse(init.body), input)
+      return jsonResponse(saved)
+    },
+    async () => assert.deepEqual(await updateAdmission(8, input), saved),
+  )
+})
+
+test("preserves admission update errors", async () => {
+  await withMockedFetch(
+    async () =>
+      jsonResponse(
+        { error: "INVALID_ADMISSION", message: "Data inválida." },
+        400,
+      ),
+    async () => {
+      await assert.rejects(
+        updateAdmission(8, { status: "Alta" }),
+        (error) =>
+          error instanceof ApiError &&
+          error.status === 400 &&
+          error.code === "INVALID_ADMISSION" &&
+          error.message === "Data inválida.",
       )
     },
   )

@@ -302,6 +302,15 @@ export async function createAdmission(
   return assertSuccessful<Admission>(response, await responseBody(response))
 }
 
+export async function updateAdmission(
+  id: number,
+  input: Partial<Omit<AdmissionInput, "paciente_id">>,
+): Promise<Admission> {
+  const response = await send(`/api/admissions/${id}`, "PATCH", input)
+
+  return assertSuccessful<Admission>(response, await responseBody(response))
+}
+
 export async function updatePatient(
   id: number,
 
