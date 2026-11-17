@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Download, Pencil, Save, Search, X } from 'lucide-react'
-import { ApiError, getAdmissionsCsv, listAdmissions, listClinics, updatePatient, type Admission, type Clinic } from '../lib/api'
-import { Card, Button, Input, Badge, PageHeader, clinicStyle, cx } from './ui'
+import { ApiError, getAdmissionsCsv, listAdmissions, listClinics, updateAdmission, updatePatient, type Admission, type AdmissionStatus, type Clinic } from '../lib/api'
+import { Card, Button, Input, Badge, Field, PageHeader, clinicStyle, cx } from './ui'
 
 const th = 'px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-slate-500'
 const pageSize = 25
@@ -42,6 +42,11 @@ export default function Pacientes() {
   const [editingAdmissionId, setEditingAdmissionId] = useState<number | null>(null)
   const [draft, setDraft] = useState({ nome: '', cpf_cns: '', municipio: '' })
   const [savingPatient, setSavingPatient] = useState(false)
+  const [editingAdmission, setEditingAdmission] = useState<Admission | null>(null)
+  const [admissionDraft, setAdmissionDraft] = useState({
+    clinica_id: '', data_internacao: '', status: 'Internado' as AdmissionStatus, data_alta: '', tipo_alta: '',
+  })
+  const [savingAdmission, setSavingAdmission] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [reload, setReload] = useState(0)
 
@@ -154,6 +159,7 @@ export default function Pacientes() {
   }
 
   function beginEdit(admission: Admission) {
+    setEditingAdmission(null)
     setEditingAdmissionId(admission.id)
     setDraft({
       nome: admission.paciente.nome,
@@ -161,6 +167,54 @@ export default function Pacientes() {
       municipio: admission.paciente.municipio,
     })
     setActionError('')
+  }
+
+  function beginAdmissionEdit(admission: Admission) {
+    setEditingAdmissionId(null)
+    setEditingAdmission(admission)
+    setAdmissionDraft({
+      clinica_id: String(admission.clinica_id),
+      data_internacao: admission.data_internacao.slice(0, 10),
+      status: admission.status,
+      data_alta: admission.data_alta?.slice(0, 10) ?? '',
+      tipo_alta: admission.tipo_alta ?? '',
+    })
+    setActionError('')
+  }
+
+  async function saveAdmission() {
+    if (!editingAdmission || savingAdmission) return
+    const { clinica_id, data_internacao, status, data_alta, tipo_alta } = admissionDraft
+    if (!clinica_id || !data_internacao) {
+      setActionError('Selecione uma clínica e informe a data de internação.')
+      return
+    }
+    if (status === 'Alta' && (!data_alta || data_alta < data_internacao)) {
+      setActionError('Informe uma data de alta igual ou posterior à internação.')
+      return
+    }
+    if (status === 'Alta' && tipo_alta.length > 100) {
+      setActionError('O tipo de alta deve ter no máximo 100 caracteres.')
+      return
+    }
+    setSavingAdmission(true)
+    setActionError('')
+    try {
+      const saved = await updateAdmission(editingAdmission.id, {
+        clinica_id: Number(clinica_id),
+        data_internacao,
+        status,
+        data_alta: status === 'Alta' ? data_alta : null,
+        tipo_alta: status === 'Alta' ? tipo_alta.trim() || null : null,
+      })
+      setAdmissions((current) => current.map((item) => item.id === saved.id ? saved : item))
+      setEditingAdmission(null)
+      setReload((value) => value + 1)
+    } catch (cause) {
+      setActionError(`Não foi possível salvar a internação. ${errorText(cause)}`)
+    } finally {
+      setSavingAdmission(false)
+    }
   }
 
   function clinicBadge(name: string) {
@@ -209,6 +263,43 @@ export default function Pacientes() {
           <span>Não foi possível carregar as internações. {error}</span>
           <Button variant="outline" onClick={() => setReload((value) => value + 1)}>Tentar novamente</Button>
         </div>
+      )}
+      {editingAdmission && (
+        <Card className="space-y-4">
+          <h2 className="text-sm font-semibold text-slate-800">Editar internação de {editingAdmission.paciente.nome}</h2>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <Field label="Clínica da internação" required>
+              <select aria-label="Clínica da internação" value={admissionDraft.clinica_id} disabled={savingAdmission} onChange={(event) => setAdmissionDraft((current) => ({ ...current, clinica_id: event.target.value }))} className={selectClass}>
+                <option value="">Selecione</option>
+                {!clinics.some((clinic) => clinic.id === editingAdmission.clinica_id) && <option value={editingAdmission.clinica_id}>{editingAdmission.clinica.nome}</option>}
+                {clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.nome}</option>)}
+              </select>
+            </Field>
+            <Field label="Data de internação" required>
+              <Input aria-label="Data de internação" type="date" value={admissionDraft.data_internacao} disabled={savingAdmission} onChange={(event) => setAdmissionDraft((current) => ({ ...current, data_internacao: event.target.value }))} />
+            </Field>
+            <Field label="Status da internação" required>
+              <select aria-label="Status da internação" value={admissionDraft.status} disabled={savingAdmission} onChange={(event) => setAdmissionDraft((current) => ({ ...current, status: event.target.value as AdmissionStatus }))} className={selectClass}>
+                <option value="Internado">Internado</option>
+                <option value="Alta">Alta</option>
+              </select>
+            </Field>
+            {admissionDraft.status === 'Alta' && (
+              <>
+                <Field label="Data de alta" required>
+                  <Input aria-label="Data de alta" type="date" value={admissionDraft.data_alta} disabled={savingAdmission} onChange={(event) => setAdmissionDraft((current) => ({ ...current, data_alta: event.target.value }))} />
+                </Field>
+                <Field label="Tipo de alta">
+                  <Input aria-label="Tipo de alta" value={admissionDraft.tipo_alta} disabled={savingAdmission} onChange={(event) => setAdmissionDraft((current) => ({ ...current, tipo_alta: event.target.value }))} />
+                </Field>
+              </>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <Button onClick={() => void saveAdmission()} disabled={savingAdmission}>{savingAdmission ? 'Salvando…' : 'Salvar internação'}</Button>
+            <Button variant="outline" disabled={savingAdmission} onClick={() => { setEditingAdmission(null); setActionError('') }}>Cancelar internação</Button>
+          </div>
+        </Card>
       )}
       <Card className="overflow-x-auto p-0">
         <table className="w-full text-sm">
@@ -273,9 +364,14 @@ export default function Pacientes() {
                         </button>
                       </>
                     ) : (
-                      <button aria-label={`Editar ${admission.paciente.nome}`} disabled={savingPatient} onClick={() => beginEdit(admission)} className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed">
-                        <Pencil size={16} />
-                      </button>
+                      <>
+                        <button aria-label={`Editar ${admission.paciente.nome}`} disabled={savingPatient || savingAdmission} onClick={() => beginEdit(admission)} className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed">
+                          <Pencil size={16} />
+                        </button>
+                        <button aria-label={`Editar internação ${admission.id} de ${admission.paciente.nome}`} disabled={savingPatient || savingAdmission} onClick={() => beginAdmissionEdit(admission)} className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed">
+                          <span className="text-xs font-medium">Internação</span>
+                        </button>
+                      </>
                     )}
                   </div>
                 </td>

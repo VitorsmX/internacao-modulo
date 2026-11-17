@@ -69,11 +69,11 @@ T1 → T2 → T3
 
 **Done when**:
 
-- [ ] The separate action initializes the five fields and cancellation leaves persisted values unchanged.
-- [ ] Valid edits update only the selected admission, refresh current filters and page, and preserve patient editing.
-- [ ] Missing, inconsistent and overlong values are rejected; failed requests retain drafts; pending saves cannot be repeated.
-- [ ] Integration tests exercise actual PATCH route behavior, authorization, error cases and selected-record isolation using fake Prisma; Run admission has at least 4 named passing tests.
-- [ ] The browser walk exercises every specified control and state with isolated fixtures and the full gate passes.
+- [x] The separate action initializes the five fields and cancellation leaves persisted values unchanged.
+- [x] Valid edits update only the selected admission, refresh current filters and page, and preserve patient editing.
+- [x] Missing, inconsistent and overlong values are rejected; failed requests retain drafts; pending saves cannot be repeated.
+- [x] Integration tests exercise actual PATCH route behavior, authorization, error cases and selected-record isolation using fake Prisma; Run admission has at least 4 named passing tests.
+- [x] The browser walk exercises every specified control and state with isolated fixtures and the full gate passes.
 
 **Tests**: e2e and integration
 **Gate**: full
@@ -150,7 +150,7 @@ Proof: run client | `ok 9 - preserves admission update errors`
 
 **Settled mid-build:** none.
 **Dispatched:** none.
-**Walked:** not yet.
+**Walked:** P1 - in Pacientes with an isolated browser API fixture, opened admission 1 of two admissions for the same patient; checked initial fields, cancelled and separately opened patient editing. Blank clinic and admission date, missing or earlier discharge date and 101-character type showed errors without a PATCH. A simulated HTTP 500 retained the draft and left fixture values unchanged. A held request disabled saving. A successful discharge on page 2 retained search, clinic and date filters in the reload request; only admission 1 changed. Reopened it, corrected clinic, admission date and discharge date, then reverted to Internado and observed null discharge fields and the refreshed row. The browser API is mocked; route tests use fake Prisma. No real patient records were changed.
 
 ## Phase Execution Map
 
