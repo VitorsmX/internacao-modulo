@@ -192,6 +192,8 @@ function makeRegistrationPrisma({ patients = [], failAdmission = false } = {}) {
         nome: patient.nome,
         cpf_cns: patient.cpf_cns,
         municipio: patient.municipio,
+        data_nascimento: patient.data_nascimento,
+        genero: patient.genero,
       },
       clinica: clinics.find(({ id }) => id === data.clinica_id),
     }
@@ -252,14 +254,21 @@ function registrationPayload(overrides = {}) {
   return {
     paciente: {
       nome: "Camila Silva",
-      cpf_cns: "555",
+      cpf_cns: "12345678909",
       municipio: "Recife",
+      data_nascimento: "1990-04-03",
+      genero: "Feminino",
       ...overrides.paciente,
     },
     internacao: {
       clinica_id: 1,
       data_internacao: "2025-02-05",
       status: "Internado",
+      solicitante: "Equipe de regulação",
+      meio: "Transferência",
+      prestador: "Hospital Central",
+      carater: "Urgência",
+      cid: "A00",
       ...overrides.internacao,
     },
   }
@@ -435,7 +444,7 @@ test("creates a new patient and admission atomically", async () => {
     assert.equal(fake.state.admissions.length, 1)
     assert.equal(body.paciente_id, fake.state.patients[0].id)
     assert.equal(body.paciente.nome, "Camila Silva")
-    assert.equal(body.paciente.cpf_cns, "555")
+    assert.equal(body.paciente.cpf_cns, "12345678909")
     assert.equal(body.paciente.municipio, "Recife")
     assert.equal(body.clinica.id, 1)
     assert.equal(body.status, "Internado")
@@ -448,7 +457,7 @@ test("returns duplicate patient details without writing records", async () => {
   const existingPatient = {
     id: 8,
     nome: "Nome salvo",
-    cpf_cns: "555",
+    cpf_cns: "12345678909",
     municipio: "Olinda",
   }
   const fake = makeRegistrationPrisma({ patients: [existingPatient] })

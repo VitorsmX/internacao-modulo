@@ -20,6 +20,11 @@ type PatientInput = {
   municipio: string
 }
 
+type PatientRegistrationInput = PatientInput & {
+  data_nascimento: string
+  genero: PatientGender
+}
+
 type PatientPatch = Partial<PatientInput>
 
 type PatientQuery = {
@@ -35,17 +40,25 @@ type ClinicParams = { id: string }
 type ClinicQuery = PatientQuery
 
 type AdmissionStatus = "Internado" | "Alta"
+type PatientGender = "Feminino" | "Masculino" | "Outro" | "Não informado"
 type AdmissionInput = {
   paciente_id: number
   clinica_id: number
   data_internacao: string
   data_alta?: string | null
   tipo_alta?: string | null
+  solicitante?: string
+  data_avaliacao?: string | null
+  meio?: string
+  prestador?: string
+  carater?: string
+  cid?: string
+  custo_aih?: string | null
   status: AdmissionStatus
 }
 type AdmissionRegistrationInput = {
-  paciente: PatientInput
-  internacao: Omit<AdmissionInput, "paciente_id">
+  paciente: PatientRegistrationInput
+  internacao: Omit<AdmissionInput, "paciente_id"> & Required<Pick<AdmissionInput, "solicitante" | "meio" | "prestador" | "carater" | "cid">>
 }
 type AdmissionPatch = Partial<AdmissionInput>
 type AdmissionQuery = PatientQuery & {
@@ -63,12 +76,21 @@ interface ClinicStatusCounts {
   alta: number
 }
 
-const patientFields = {
+const patientTextFields = {
   nome: { type: "string", minLength: 1, maxLength: 200, pattern: "\\S" },
 
   cpf_cns: { type: "string", minLength: 1, maxLength: 20, pattern: "\\S" },
 
   municipio: { type: "string", minLength: 1, maxLength: 120, pattern: "\\S" },
+} as const
+
+const patientFields = {
+  ...patientTextFields,
+  data_nascimento: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+  genero: {
+    type: "string",
+    enum: ["Feminino", "Masculino", "Outro", "Não informado"],
+  },
 } as const
 
 const idParamSchema = {
@@ -81,6 +103,26 @@ const idParamSchema = {
 
 const clinicFields = {
   nome: { type: "string", minLength: 1, maxLength: 100, pattern: "\\S" },
+} as const
+
+const admissionDetailFields = {
+  solicitante: { type: "string", minLength: 1, maxLength: 120, pattern: "\\S" },
+  data_avaliacao: {
+    anyOf: [
+      { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+      { type: "null" },
+    ],
+  },
+  meio: { type: "string", minLength: 1, maxLength: 80, pattern: "\\S" },
+  prestador: { type: "string", minLength: 1, maxLength: 120, pattern: "\\S" },
+  carater: { type: "string", minLength: 1, maxLength: 80, pattern: "\\S" },
+  cid: { type: "string", minLength: 1, maxLength: 200, pattern: "\\S" },
+  custo_aih: {
+    anyOf: [
+      { type: "string", maxLength: 13, pattern: "^\\d{1,10}(?:\\.\\d{1,2})?$" },
+      { type: "null" },
+    ],
+  },
 } as const
 
 const admissionFields = {
@@ -96,6 +138,7 @@ const admissionFields = {
   tipo_alta: {
     anyOf: [{ type: "string", maxLength: 100 }, { type: "null" }],
   },
+  ...admissionDetailFields,
   status: { type: "string", enum: ["Internado", "Alta"] },
 } as const
 
@@ -111,6 +154,7 @@ const admissionRegistrationFields = {
   tipo_alta: {
     anyOf: [{ type: "string", maxLength: 100 }, { type: "null" }],
   },
+  ...admissionDetailFields,
   status: { type: "string", enum: ["Internado", "Alta"] },
 } as const
 
@@ -122,6 +166,10 @@ const patientSelect = {
   cpf_cns: true,
 
   municipio: true,
+
+  data_nascimento: true,
+
+  genero: true,
 
   _count: { select: { internacoes: true } },
 } as const
@@ -139,9 +187,23 @@ const admissionSelect = {
   data_internacao: true,
   data_alta: true,
   tipo_alta: true,
+  solicitante: true,
+  data_avaliacao: true,
+  meio: true,
+  prestador: true,
+  carater: true,
+  cid: true,
+  custo_aih: true,
   status: true,
   paciente: {
-    select: { id: true, nome: true, cpf_cns: true, municipio: true },
+    select: {
+      id: true,
+      nome: true,
+      cpf_cns: true,
+      municipio: true,
+      data_nascimento: true,
+      genero: true,
+    },
   },
   clinica: { select: { id: true, nome: true } },
 } as const
@@ -211,6 +273,30 @@ function parseIsoDate(
     throw new InputError(`${field} contém uma data inválida.`)
   }
   return date
+}
+
+function parseBirthDate(value: string): Date {
+  const date = parseIsoDate(value, "data_nascimento")!
+  const today = new Date()
+  today.setUTCHours(0, 0, 0, 0)
+  if (date > today) {
+    throw new InputError("data_nascimento não pode ser futura.")
+  }
+  return date
+}
+
+function admissionDetails(
+  input: Pick<AdmissionInput, "solicitante" | "data_avaliacao" | "meio" | "prestador" | "carater" | "cid" | "custo_aih">,
+) {
+  return {
+    solicitante: input.solicitante?.trim() || null,
+    data_avaliacao: parseIsoDate(input.data_avaliacao, "data_avaliacao"),
+    meio: input.meio?.trim() || null,
+    prestador: input.prestador?.trim() || null,
+    carater: input.carater?.trim() || null,
+    cid: input.cid?.trim() || null,
+    custo_aih: input.custo_aih ?? null,
+  }
 }
 
 function validateAdmissionDates(
@@ -471,7 +557,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
     },
   )
 
-  app.post<{ Body: PatientInput }>(
+  app.post<{ Body: PatientRegistrationInput }>(
     "/api/patients",
 
     {
@@ -481,7 +567,13 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
 
           additionalProperties: false,
 
-          required: ["nome", "cpf_cns", "municipio"],
+          required: [
+            "nome",
+            "cpf_cns",
+            "municipio",
+            "data_nascimento",
+            "genero",
+          ],
 
           properties: patientFields,
         },
@@ -491,7 +583,11 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
     async (request, reply) => {
       try {
         const patient = await prisma.pacientes.create({
-          data: normalizePatient(request.body),
+          data: {
+            ...normalizePatient(request.body),
+            data_nascimento: parseBirthDate(request.body.data_nascimento),
+            genero: request.body.genero,
+          },
 
           select: patientSelect,
         })
@@ -536,7 +632,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
 
           minProperties: 1,
 
-          properties: patientFields,
+          properties: patientTextFields,
         },
       },
     },
@@ -1046,13 +1142,28 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
             paciente: {
               type: "object",
               additionalProperties: false,
-              required: ["nome", "cpf_cns", "municipio"],
+              required: [
+                "nome",
+                "cpf_cns",
+                "municipio",
+                "data_nascimento",
+                "genero",
+              ],
               properties: patientFields,
             },
             internacao: {
               type: "object",
               additionalProperties: false,
-              required: ["clinica_id", "data_internacao", "status"],
+              required: [
+                "clinica_id",
+                "data_internacao",
+                "solicitante",
+                "meio",
+                "prestador",
+                "carater",
+                "cid",
+                "status",
+              ],
               properties: admissionRegistrationFields,
             },
           },
@@ -1060,7 +1171,11 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
       },
     },
     async (request, reply) => {
-      const patientInput = normalizePatient(request.body.paciente)
+      const patientInput = {
+        ...normalizePatient(request.body.paciente),
+        data_nascimento: parseBirthDate(request.body.paciente.data_nascimento),
+        genero: request.body.paciente.genero,
+      }
       const admissionDate = parseIsoDate(
         request.body.internacao.data_internacao,
         "data_internacao",
@@ -1079,12 +1194,15 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
           .status(400)
           .send({ error: "INVALID_ADMISSION", message: dateError })
       }
+      const details = admissionDetails(request.body.internacao)
 
       const selectPatient = {
         id: true,
         nome: true,
         cpf_cns: true,
         municipio: true,
+        data_nascimento: true,
+        genero: true,
       } as const
       const existingPatient = await prisma.pacientes.findUnique({
         where: { cpf_cns: patientInput.cpf_cns },
@@ -1110,6 +1228,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
               data_internacao: admissionDate,
               data_alta: dischargeDate,
               tipo_alta: request.body.internacao.tipo_alta?.trim() || null,
+              ...details,
               status: request.body.internacao.status,
             },
             select: admissionSelect,
@@ -1201,6 +1320,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
             data_internacao: admissionDate!,
             data_alta: dischargeDate,
             tipo_alta: request.body.tipo_alta?.trim() || null,
+            ...admissionDetails(request.body),
             status: request.body.status,
           },
           select: admissionSelect,
