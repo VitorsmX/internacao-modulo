@@ -61,6 +61,8 @@ function matchesWhere(admission, where) {
   if (dateFilter?.lte && admission.data_internacao > dateFilter.lte)
     return false
 
+  if (where.prestador && admission.prestador !== where.prestador) return false
+
   const search = where.paciente?.is?.OR
 
   if (
@@ -144,6 +146,93 @@ function makePrisma(admissions) {
           }
         })
       },
+    },
+
+    $queryRaw: async (strings, ...values) => {
+      const sql = strings.join("?")
+      const clinicId = values.find((value) => typeof value === "number")
+      const dates = [
+        ...new Set(
+          values
+            .filter((value) => value instanceof Date)
+            .map((value) => value.toISOString()),
+        ),
+      ].map((value) => new Date(value))
+      const prestador = values.find((value) => typeof value === "string")
+      const selected = matchingAdmissions({
+        ...(clinicId ? { clinica_id: clinicId } : {}),
+        ...(dates[0] || dates[1]
+          ? {
+              data_internacao: {
+                ...(dates[0] ? { gte: dates[0] } : {}),
+                ...(dates[1] ? { lte: dates[1] } : {}),
+              },
+            }
+          : {}),
+        ...(prestador ? { prestador } : {}),
+      })
+
+      if (sql.includes('AVG(i."data_alta" - i."data_internacao")')) {
+        const byClinic = new Map()
+        for (const admission of selected) {
+          const rows = byClinic.get(admission.clinica_id) ?? []
+          rows.push(admission)
+          byClinic.set(admission.clinica_id, rows)
+        }
+        return [...byClinic].map(([clinica_id, rows]) => {
+          const discharged = rows.filter((row) => row.data_alta)
+          const averageStay = discharged.length
+            ? discharged.reduce(
+                (sum, row) =>
+                  sum + (row.data_alta - row.data_internacao) / 86400000,
+                0,
+              ) / discharged.length
+            : null
+          const costs = rows.filter((row) => row.custo_aih != null)
+          return {
+            clinica_id,
+            permanencia_media_dias:
+              averageStay === null ? null : Math.round(averageStay * 10) / 10,
+            obitos: rows.filter((row) => row.tipo_alta === "Óbito").length,
+            total: rows.length,
+            custo_aih_medio: costs.length
+              ? String(
+                  costs.reduce((sum, row) => sum + Number(row.custo_aih), 0) /
+                    costs.length,
+                )
+              : null,
+            custos_aih_considerados: costs.length,
+          }
+        })
+      }
+
+      if (sql.includes('SUM(i."custo_aih")')) {
+        const byMunicipalityAndClinic = new Map()
+        for (const admission of selected) {
+          const key = `${admission.paciente.municipio}:${admission.clinica_id}`
+          const group = byMunicipalityAndClinic.get(key) ?? {
+            municipio: admission.paciente.municipio,
+            clinica_id: admission.clinica_id,
+            clinica_nome: clinics[admission.clinica_id - 1].nome,
+            costs: [],
+          }
+          if (admission.custo_aih != null) {
+            group.costs.push(Number(admission.custo_aih))
+          }
+          byMunicipalityAndClinic.set(key, group)
+        }
+        return [...byMunicipalityAndClinic.values()].map((group) => ({
+          municipio: group.municipio,
+          clinica_id: group.clinica_id,
+          clinica_nome: group.clinica_nome,
+          custo_aih_total: group.costs.length
+            ? String(group.costs.reduce((sum, value) => sum + value, 0))
+            : null,
+          custos_aih_considerados: group.costs.length,
+        }))
+      }
+
+      throw new Error("Unexpected summary query.")
     },
   }
 }
@@ -338,9 +427,25 @@ test("aggregates Internado and Alta counts by clinic", async () => {
     assert.equal(body.alta, 1)
 
     assert.deepEqual(body.data, [
-      { clinica_id: 1, clinica_nome: "Centro", internado: 1, alta: 1 },
+      {
+        clinica_id: 1,
+        clinica_nome: "Centro",
+        internado: 1,
+        alta: 1,
+        permanencia_media_dias: 0,
+        custo_aih_medio: null,
+        custos_aih_considerados: 0,
+      },
 
-      { clinica_id: 2, clinica_nome: "Norte", internado: 0, alta: 0 },
+      {
+        clinica_id: 2,
+        clinica_nome: "Norte",
+        internado: 0,
+        alta: 0,
+        permanencia_media_dias: null,
+        custo_aih_medio: null,
+        custos_aih_considerados: 0,
+      },
 
       {
         clinica_id: 3,
@@ -350,6 +455,12 @@ test("aggregates Internado and Alta counts by clinic", async () => {
         internado: 0,
 
         alta: 0,
+
+        permanencia_media_dias: null,
+
+        custo_aih_medio: null,
+
+        custos_aih_considerados: 0,
       },
     ])
   } finally {

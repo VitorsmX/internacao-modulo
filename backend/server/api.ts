@@ -71,6 +71,7 @@ type AdmissionQuery = PatientQuery & {
   clinica_id?: number
   data_internacao_gte?: string
   data_internacao_lte?: string
+  prestador?: string
 }
 type AdmissionParams = { id: string }
 
@@ -362,6 +363,7 @@ function admissionWhere(query: AdmissionQuery) {
     ...(query.status ? { status: query.status } : {}),
     ...(query.paciente_id ? { paciente_id: query.paciente_id } : {}),
     ...(query.clinica_id ? { clinica_id: query.clinica_id } : {}),
+    ...(query.prestador?.trim() ? { prestador: query.prestador.trim() } : {}),
     ...(dateStart || dateEnd
       ? {
           data_internacao: {
@@ -1006,6 +1008,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
               type: "string",
               pattern: "^\\d{4}-\\d{2}-\\d{2}$",
             },
+            prestador: { type: "string", maxLength: 120 },
           },
         },
       },
@@ -1114,13 +1117,18 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
               type: "string",
               pattern: "^\\d{4}-\\d{2}-\\d{2}$",
             },
+            prestador: { type: "string", maxLength: 120 },
           },
         },
       },
     },
     async (request) => {
       const where = admissionWhere(request.query)
-      const [clinics, groups] = await Promise.all([
+      const clinicId = request.query.clinica_id ?? null
+      const dateStart = where.data_internacao?.gte ?? null
+      const dateEnd = where.data_internacao?.lte ?? null
+      const prestador = request.query.prestador?.trim() || null
+      const [clinics, groups, metrics, municipalityCosts] = await Promise.all([
         prisma.clinicas.findMany({
           select: { id: true, nome: true },
           orderBy: { id: "asc" },
@@ -1130,6 +1138,55 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
           where,
           _count: { _all: true },
         }),
+        prisma.$queryRaw<{
+          clinica_id: number
+          permanencia_media_dias: number | null
+          obitos: number
+          total: number
+          custo_aih_medio: string | null
+          custos_aih_considerados: number
+        }[]>`
+          SELECT
+            i."clinica_id",
+            ROUND(
+              AVG(i."data_alta" - i."data_internacao")
+                FILTER (WHERE i."data_alta" IS NOT NULL),
+              1
+            )::double precision AS "permanencia_media_dias",
+            COUNT(*) FILTER (WHERE i."tipo_alta" = 'Óbito')::int AS obitos,
+            COUNT(*)::int AS total,
+            ROUND(AVG(i."custo_aih"), 2)::text AS "custo_aih_medio",
+            COUNT(i."custo_aih")::int AS "custos_aih_considerados"
+          FROM "Internacoes" i
+          WHERE (${clinicId}::int IS NULL OR i."clinica_id" = ${clinicId})
+            AND (${dateStart}::date IS NULL OR i."data_internacao" >= ${dateStart}::date)
+            AND (${dateEnd}::date IS NULL OR i."data_internacao" <= ${dateEnd}::date)
+            AND (${prestador}::text IS NULL OR i."prestador" = ${prestador})
+          GROUP BY i."clinica_id"
+        `,
+        prisma.$queryRaw<{
+          municipio: string
+          clinica_id: number
+          clinica_nome: string
+          custo_aih_total: string | null
+          custos_aih_considerados: number
+        }[]>`
+          SELECT
+            p."municipio",
+            i."clinica_id",
+            c."nome" AS "clinica_nome",
+            SUM(i."custo_aih")::text AS "custo_aih_total",
+            COUNT(i."custo_aih")::int AS "custos_aih_considerados"
+          FROM "Internacoes" i
+          JOIN "Pacientes" p ON p."id" = i."paciente_id"
+          JOIN "Clinicas" c ON c."id" = i."clinica_id"
+          WHERE (${clinicId}::int IS NULL OR i."clinica_id" = ${clinicId})
+            AND (${dateStart}::date IS NULL OR i."data_internacao" >= ${dateStart}::date)
+            AND (${dateEnd}::date IS NULL OR i."data_internacao" <= ${dateEnd}::date)
+            AND (${prestador}::text IS NULL OR i."prestador" = ${prestador})
+          GROUP BY p."municipio", i."clinica_id", c."nome"
+          ORDER BY p."municipio" ASC, i."clinica_id" ASC
+        `,
       ])
       const counts = new Map<number, ClinicStatusCounts>()
       for (const group of groups) {
@@ -1149,13 +1206,32 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
         clinica_id: clinic.id,
         clinica_nome: clinic.nome,
         ...(counts.get(clinic.id) ?? { internado: 0, alta: 0 }),
+        permanencia_media_dias:
+          metrics.find((metric) => metric.clinica_id === clinic.id)
+            ?.permanencia_media_dias ?? null,
+        custo_aih_medio:
+          metrics.find((metric) => metric.clinica_id === clinic.id)
+            ?.custo_aih_medio ?? null,
+        custos_aih_considerados:
+          metrics.find((metric) => metric.clinica_id === clinic.id)
+            ?.custos_aih_considerados ?? 0,
       }))
       const internado = data.reduce(
         (total, clinic) => total + clinic.internado,
         0,
       )
       const alta = data.reduce((total, clinic) => total + clinic.alta, 0)
-      return { total: internado + alta, internado, alta, data }
+      const total = metrics.reduce((sum, metric) => sum + metric.total, 0)
+      const obitos = metrics.reduce((sum, metric) => sum + metric.obitos, 0)
+      const taxaObito = total ? Number(((obitos / total) * 100).toFixed(1)) : 0
+      return {
+        total,
+        internado,
+        alta,
+        taxa_obito: taxaObito,
+        data,
+        custo_por_municipio_clinica: municipalityCosts,
+      }
     },
   )
 

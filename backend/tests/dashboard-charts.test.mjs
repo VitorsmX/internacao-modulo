@@ -16,29 +16,34 @@ const records = [
     clinica_id: 1,
     data_internacao: new Date("2024-02-28T00:00:00Z"),
     status: "Alta",
+    prestador: "Prestador A",
   },
 
   {
     clinica_id: 1,
     data_internacao: new Date("2024-02-28T00:00:00Z"),
     status: "Internado",
+    prestador: "Prestador A",
   },
 
   {
     clinica_id: 2,
     data_internacao: new Date("2024-02-29T00:00:00Z"),
     status: "Alta",
+    prestador: "Prestador B",
   },
   {
     clinica_id: 1,
     data_internacao: new Date("2024-03-01T00:00:00Z"),
     status: "Internado",
+    prestador: "Prestador A",
   },
 
   {
     clinica_id: 1,
     data_internacao: new Date("2024-03-02T00:00:00Z"),
     status: "Alta",
+    prestador: "Prestador A",
   },
 ]
 
@@ -58,6 +63,7 @@ function fixture() {
         for (const record of records) {
           if (where.clinica_id && record.clinica_id !== where.clinica_id)
             continue
+          if (where.prestador && record.prestador !== where.prestador) continue
 
           if (
             record.data_internacao < where.data_internacao.gte ||
@@ -110,7 +116,10 @@ test("aggregates daily admissions for each clinic", async () => {
         {
           clinica_id: 1,
           clinica_nome: "Centro",
-          dias: [{ data: "2024-02-28", total: 2 }, { data: "2024-03-01", total: 1 }],
+          dias: [
+            { data: "2024-02-28", total: 2 },
+            { data: "2024-03-01", total: 1 },
+          ],
         },
 
         {
@@ -139,6 +148,32 @@ test("filters clinics and returns empty daily groups", async () => {
     assert.deepEqual(res.json(), {
       data: [{ clinica_id: 2, clinica_nome: "Norte", dias: [] }],
     })
+  } finally {
+    await app.close()
+  }
+})
+
+test("filters daily admissions by provider", async () => {
+  const app = fixture()
+
+  try {
+    const res = await get(
+      app,
+      "data_internacao_gte=2024-02-28&data_internacao_lte=2024-03-01&prestador=Prestador%20A",
+    )
+
+    assert.equal(res.statusCode, 200)
+    assert.deepEqual(res.json().data, [
+      {
+        clinica_id: 1,
+        clinica_nome: "Centro",
+        dias: [
+          { data: "2024-02-28", total: 2 },
+          { data: "2024-03-01", total: 1 },
+        ],
+      },
+      { clinica_id: 2, clinica_nome: "Norte", dias: [] },
+    ])
   } finally {
     await app.close()
   }
