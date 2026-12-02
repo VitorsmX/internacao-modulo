@@ -275,6 +275,54 @@ test("allows a partial update when the stored identifier is valid", async () => 
   }
 })
 
+test("updates birth date and gender without requiring other patient fields", async () => {
+  const { app, patients } = fixture()
+  patients[0].data_nascimento = new Date("1985-04-03T00:00:00.000Z")
+  patients[0].genero = "Feminino"
+
+  try {
+    const response = await patch(app, {
+      data_nascimento: "1992-11-08",
+      genero: "Outro",
+    })
+
+    assert.equal(response.statusCode, 200)
+    assert.equal(response.json().data_nascimento.slice(0, 10), "1992-11-08")
+    assert.equal(response.json().genero, "Outro")
+    assert.equal(
+      patients[0].data_nascimento.toISOString().slice(0, 10),
+      "1992-11-08",
+    )
+    assert.equal(patients[0].genero, "Outro")
+    assert.equal(patients[0].nome, "Pessoa A")
+    assert.equal(patients[0].municipio, "Recife")
+  } finally {
+    await app.close()
+  }
+})
+
+test("rejects invalid patient demographics without partially updating", async () => {
+  const { app, patients } = fixture()
+  patients[0].data_nascimento = new Date("1985-04-03T00:00:00.000Z")
+  patients[0].genero = "Feminino"
+  const original = structuredClone(patients[0])
+
+  try {
+    for (const body of [
+      { nome: "Não salvar", data_nascimento: "2025-02-30" },
+      { nome: "Não salvar", data_nascimento: "2999-01-01" },
+      { nome: "Não salvar", genero: "Não listado" },
+    ]) {
+      const response = await patch(app, body)
+
+      assert.equal(response.statusCode, 400)
+      assert.deepEqual(patients[0], original)
+    }
+  } finally {
+    await app.close()
+  }
+})
+
 test("stores a space-formatted CNS as digits", async () => {
   const { app, patients } = fixture()
   try {

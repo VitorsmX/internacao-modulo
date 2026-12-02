@@ -210,3 +210,65 @@ test("rejects unauthenticated admission updates", async () => {
     await app.close()
   }
 })
+
+test("updates all new admission details through the partial route", async () => {
+  const { app, admissions } = fixture()
+  admissions[0].solicitante = "Solicitante anterior"
+  admissions[0].data_avaliacao = null
+  admissions[0].meio = "Meio anterior"
+  admissions[0].prestador = "Prestador anterior"
+  admissions[0].carater = "Caráter anterior"
+  admissions[0].cid = "A00"
+  admissions[0].custo_aih = null
+
+  try {
+    const response = await patch(app, 1, {
+      solicitante: " Unidade de Regulação ",
+      data_avaliacao: "2025-01-03",
+      meio: "Transferência",
+      prestador: "Hospital Central",
+      carater: "Urgência",
+      cid: "B00",
+      custo_aih: "1234.50",
+    })
+
+    assert.equal(response.statusCode, 200)
+    assert.equal(response.json().solicitante, "Unidade de Regulação")
+    assert.equal(response.json().data_avaliacao.slice(0, 10), "2025-01-03")
+    assert.equal(response.json().meio, "Transferência")
+    assert.equal(response.json().prestador, "Hospital Central")
+    assert.equal(response.json().carater, "Urgência")
+    assert.equal(response.json().cid, "B00")
+    assert.equal(response.json().custo_aih, "1234.50")
+    assert.equal(admissions[0].custo_aih, "1234.50")
+  } finally {
+    await app.close()
+  }
+})
+
+test("rejects invalid admission details without partially updating", async () => {
+  const { app, admissions } = fixture()
+  admissions[0].solicitante = "Solicitante anterior"
+  admissions[0].data_avaliacao = null
+  admissions[0].custo_aih = "5.00"
+
+  try {
+    const invalidDate = await patch(app, 1, {
+      solicitante: "Não salvar",
+      data_avaliacao: "2025-02-30",
+    })
+    assert.equal(invalidDate.statusCode, 400)
+    assert.equal(admissions[0].solicitante, "Solicitante anterior")
+    assert.equal(admissions[0].data_avaliacao, null)
+
+    const invalidCost = await patch(app, 1, {
+      solicitante: "Não salvar",
+      custo_aih: "-1.00",
+    })
+    assert.equal(invalidCost.statusCode, 400)
+    assert.equal(admissions[0].solicitante, "Solicitante anterior")
+    assert.equal(admissions[0].custo_aih, "5.00")
+  } finally {
+    await app.close()
+  }
+})

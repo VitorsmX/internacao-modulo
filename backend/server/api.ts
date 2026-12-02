@@ -25,7 +25,11 @@ type PatientRegistrationInput = PatientInput & {
   genero: PatientGender
 }
 
-type PatientPatch = Partial<PatientInput>
+type PatientPatch = Partial<PatientRegistrationInput>
+type PatientPatchData = Partial<PatientInput> & {
+  data_nascimento?: Date
+  genero?: PatientGender
+}
 
 type PatientQuery = {
   page?: number
@@ -226,10 +230,10 @@ function isAuthorized(
 
 function normalizePatient(input: PatientInput): PatientInput
 
-function normalizePatient(input: PatientPatch): PatientPatch
+function normalizePatient(input: PatientPatch): PatientPatchData
 
-function normalizePatient(input: PatientInput | PatientPatch): PatientPatch {
-  const normalized: PatientPatch = {}
+function normalizePatient(input: PatientPatch): PatientPatchData {
+  const normalized: PatientPatchData = {}
 
   for (const field of ["nome", "cpf_cns", "municipio"] as const) {
     const value = input[field]
@@ -243,6 +247,13 @@ function normalizePatient(input: PatientInput | PatientPatch): PatientPatch {
 
       normalized[field] = trimmed
     }
+  }
+
+  if (input.data_nascimento !== undefined) {
+    normalized.data_nascimento = parseBirthDate(input.data_nascimento)
+  }
+  if (input.genero !== undefined) {
+    normalized.genero = input.genero
   }
 
   return normalized
@@ -296,6 +307,24 @@ function admissionDetails(
     carater: input.carater?.trim() || null,
     cid: input.cid?.trim() || null,
     custo_aih: input.custo_aih ?? null,
+  }
+}
+
+function admissionPatchDetails(input: AdmissionPatch) {
+  return {
+    ...(input.solicitante !== undefined
+      ? { solicitante: input.solicitante.trim() }
+      : {}),
+    ...(input.data_avaliacao !== undefined
+      ? { data_avaliacao: parseIsoDate(input.data_avaliacao, "data_avaliacao") }
+      : {}),
+    ...(input.meio !== undefined ? { meio: input.meio.trim() } : {}),
+    ...(input.prestador !== undefined
+      ? { prestador: input.prestador.trim() }
+      : {}),
+    ...(input.carater !== undefined ? { carater: input.carater.trim() } : {}),
+    ...(input.cid !== undefined ? { cid: input.cid.trim() } : {}),
+    ...(input.custo_aih !== undefined ? { custo_aih: input.custo_aih } : {}),
   }
 }
 
@@ -632,7 +661,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
 
           minProperties: 1,
 
-          properties: patientTextFields,
+          properties: patientFields,
         },
       },
     },
@@ -1388,6 +1417,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
           .status(400)
           .send({ error: "INVALID_ADMISSION", message: dateError })
       }
+      const details = admissionPatchDetails(request.body)
 
       try {
         return await prisma.internacoes.update({
@@ -1408,6 +1438,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
             ...(request.body.tipo_alta !== undefined
               ? { tipo_alta: request.body.tipo_alta?.trim() || null }
               : {}),
+            ...details,
             ...(request.body.status !== undefined ? { status } : {}),
           },
           select: admissionSelect,
