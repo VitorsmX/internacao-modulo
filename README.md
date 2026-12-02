@@ -1,42 +1,17 @@
 # Controle de Internações
 
-Aplicação React/Vite para acompanhar internações, com API Fastify e persistência PostgreSQL/Prisma. As telas Painel, Pacientes e Cadastro consultam e gravam dados pela API; o navegador chama `/api` no mesmo servidor Vite, sem receber o token da API. As listas de município e CID em Opções continuam locais e não persistentes.
+Aplicação React e Vite para registrar internações e acompanhar custos de AIH, com API Fastify e PostgreSQL via Prisma. O Painel mostra a soma, a média e a cobertura dos valores informados. A tela Internações reúne histórico, edição, pendências e exportação.
 
-## Início rápido
+## Execução local
 
-Requisitos declarados em `.mise.toml`: Node.js 22 e pnpm 10.34.3. Também é necessário ter um PostgreSQL acessível e uma base de desenvolvimento criada.
+Use as versões declaradas em `.mise.toml` e um PostgreSQL acessível. Instale com `pnpm install`, copie `.env.example` para `.env` e configure a conexão e o token. Gere o cliente com `pnpm db:generate` e aplique as migrações existentes com `pnpm exec prisma migrate deploy --config backend/prisma.config.ts`. O comando `pnpm db:migrate` é para desenvolvimento de migrações.
 
-```powershell
-pnpm install
-Copy-Item .env.example .env
-```
+Execute `pnpm dev:api` e `pnpm dev` em terminais separados. O frontend abre em [127.0.0.1:8443](http://127.0.0.1:8443) e encaminha `/api` para a API em `127.0.0.1:3001`. Para servir a build local, execute `pnpm run build` e depois `pnpm run preview --host 127.0.0.1`.
 
-Configure `DATABASE_URL` no `.env`. Para iniciar a API, configure também `API_BEARER_TOKEN` com um segredo aleatório de pelo menos 32 bytes. O Vite usa esse token no proxy local para autenticar as chamadas à API; ele é adicionado no servidor, não no código enviado ao navegador. Não use dados ou credenciais de produção em ambiente local.
+Configure `LOCAL_AUTH_FILE` para habilitar login por perfil no navegador. Com esse modo ativo, o proxy não encaminha o Bearer do serviço em chamadas do navegador. Use uma base fictícia quando executar o modo de demonstração somente com Bearer. [Guia do sistema](docs/sistema.md)
 
-Em terminais separados:
+## Importação e testes
 
-```powershell
-pnpm dev:api
-pnpm dev
-```
+O comando `pnpm db:seed` importa o CSV padrão. Para validar um CSV contra o dump PostgreSQL, execute `pnpm db:seed -- --csv "caminho/dados_internacao.csv" --sql "caminho/internacao_banco.sql"`. O importador reconcilia as internações, insere as novas em uma transação e preserva as edições em registros já importados.
 
-O Vite abre em `127.0.0.1:8443` por padrão e encaminha `/api` para a API, que escuta em `127.0.0.1:3001`. Esse proxy autenticado está restrito ao desenvolvimento local e não é autenticação de produção. Não exponha os servidores de desenvolvimento; um ambiente de produção exige uma estratégia própria de autenticação e implantação. Os passos de banco, importação, testes e os limites da aplicação estão em [docs/sistema.md](docs/sistema.md).
-
-## Documentação
-
-- [Guia do sistema](docs/sistema.md) — telas, arquitetura, instalação, banco, importação, testes, segurança e limitações.
-- [Referência da API](docs/api-pacientes.md) — rotas, parâmetros, autenticação e exemplos.
-
-## Comandos principais
-
-| Comando | Uso |
-| --- | --- |
-| `pnpm dev` | Inicia o frontend Vite. |
-| `pnpm dev:api` | Inicia a API Fastify em modo de desenvolvimento. |
-| `pnpm db:generate` | Gera o Prisma Client. |
-| `pnpm db:migrate` | Aplica ou cria migrações locais. |
-| `pnpm db:seed` | Importa o CSV configurado pelo seed para o banco. Reexecutar pode duplicar internações. |
-| `pnpm run build` | Gera a build de produção do frontend. |
-| `node --test --test-reporter=tap backend/tests/api-read.test.mjs` | Executa os testes HTTP de leitura. Requer API, PostgreSQL e token configurados. |
-
-O projeto não está pronto para uso clínico em produção. Consulte as limitações de autenticação, persistência e segurança no [guia do sistema](docs/sistema.md).
+Com a API e a base de teste em execução, rode `node --import tsx --test backend/tests/*.test.mjs frontend/tests/*.test.mjs`. Use `pnpm exec tsc --noEmit` para verificar os tipos. [Referência da API](docs/api-pacientes.md)

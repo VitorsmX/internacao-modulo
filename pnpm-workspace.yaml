@@ -1,0 +1,5 @@
+packages: []
+
+overrides:
+  '@prisma/config>effect': 3.22.1
+  'foreground-child>cross-spawn': 7.1.0

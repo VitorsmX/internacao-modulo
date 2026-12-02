@@ -232,6 +232,8 @@ test("project documentation and specifications are physically under docs", () =>
       } else if (entry.name.endsWith(".md")) {
         assert.ok(
           relativePath.startsWith("docs/") ||
+            relativePath.startsWith(".agents/") ||
+            relativePath.startsWith(".specs/") ||
             relativePath.startsWith(".github/skills/tlc-spec-driven/") ||
             allowedRootMarkdown.has(relativePath),
           `${relativePath} must be stored under docs or an approved exception`,
@@ -243,17 +245,15 @@ test("project documentation and specifications are physically under docs", () =>
   assertMarkdownLocation(projectRoot)
 })
 
-test("TLC specifications resolve and validate through the root compatibility path", () => {
-  const docsSpecs = realpathSync(path.join(projectRoot, "docs/specs"))
-  const compatibilitySpecs = realpathSync(path.join(projectRoot, ".specs"))
-  assert.equal(compatibilitySpecs, docsSpecs)
-  assert.ok(
-    existsSync(path.join(projectRoot, ".specs/features/frontend-directory-layout/spec.md")),
-  )
+test("TLC can validate the canonical specification and its root compatibility copy", () => {
+  const featurePath = "features/frontend-directory-layout/spec.md"
+  const canonical = realpathSync(path.join(projectRoot, "docs/specs", featurePath))
+  const compatibility = realpathSync(path.join(projectRoot, ".specs", featurePath))
+  assert.equal(readFileSync(compatibility, "utf8"), readFileSync(canonical, "utf8"))
 
   const validation = spawnSync(
     "python",
-    [".github/skills/tlc-spec-driven/scripts/validate_spec.py", "frontend-directory-layout"],
+    ["-B", ".github/skills/tlc-spec-driven/scripts/validate_spec.py", canonical],
     { cwd: projectRoot, encoding: "utf8" },
   )
   assert.equal(validation.status, 0, validation.stderr || validation.stdout)

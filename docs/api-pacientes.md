@@ -1,142 +1,43 @@
-# API de pacientes
+# API de internações, pacientes e clínicas
 
-A API fornece operações autenticadas para pacientes no PostgreSQL. Ela escuta
-somente em `127.0.0.1:3001`; o Vite encaminha `/api` para ela durante o
-desenvolvimento.
+A API Fastify local escuta em `127.0.0.1:3001`. O frontend usa `/api` na mesma origem. Chamadas de serviço usam `Authorization: Bearer <token>`. Com o acesso local habilitado, o navegador usa o cookie de sessão e o proxy remove o cabeçalho Authorization. As respostas da API têm `Cache-Control: no-store`.
 
-## Configuração local
+## Sessão e perfis
 
-Adicione `API_BEARER_TOKEN` ao `.env` na raiz. Gere um token aleatório no
-PowerShell com:
+| Método e rota | Uso |
+| --- | --- |
+| `GET /health` | Sondagem pública do processo HTTP. |
+| `GET /api/auth/session` | Informa a sessão atual e se o navegador deve pedir login. |
+| `POST /api/auth/login` | Recebe `name` e `password` no modo local. Retorna o usuário autenticado e define o cookie. |
+| `POST /api/auth/logout` | Invalida a sessão local e retira o cookie. |
+| `GET /api/options` | Retorna os valores de município, CID e prestador presentes na base. |
 
-```powershell
-node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
-```
+O perfil consulta lê dados com documento mascarado e exporta relatórios agregados. O operador também grava pacientes e internações e exporta a lista com documento mascarado. A administração de clínicas e as exclusões exigem o perfil administrador. As gravações e exportações têm registro de autoria na tabela de auditoria. [Guia de acesso](sistema.md#acesso)
 
-O token deve ter pelo menos 32 bytes. Não o coloque em variáveis `VITE_*`, no
-código do frontend ou em controle de versão. A API usa também `DATABASE_URL` do
-mesmo `.env`.
+## Listagens e relatórios
 
-Adicione a linha `API_BEARER_TOKEN="<token-gerado>"` ao `.env`. Para carregar o
-token no terminal que fará chamadas à API, sem imprimi-lo:
+| Rota | Filtros e retorno |
+| --- | --- |
+| `GET /api/patients` | Busca por nome, CPF/CNS ou município. |
+| `GET /api/clinics` | Busca por nome. |
+| `GET /api/admissions` | Busca por nome ou documento e filtros de clínica, paciente, prestador, status, período e `custo_pendente`. |
+| `GET /api/admissions/patients` | Uma internação por paciente e total do recorte. Use `ultima=recorte` para selecionar a internação mais recente dentro do filtro. O padrão `global` mantém a seleção da internação mais recente geral entre os pacientes qualificados. |
+| `GET /api/admissions/summary` | Retorna contagens, permanência média, taxa de óbito, cobertura e valores de AIH. Filtra por clínica, prestador e período. `formato=csv` exporta o mesmo recorte. |
+| `GET /api/admissions/daily` | Conta internações por clínica e dia. Exige datas de início e fim, com até 366 dias. Aceita clínica e prestador. |
+| `GET /api/admissions/export` | CSV com os filtros de `GET /api/admissions`. Exporta até 50 mil registros de um recorte e usa CPF/CNS mascarado. |
 
-```powershell
-$tokenLine = Get-Content .env | Where-Object { $_ -match '^API_BEARER_TOKEN=' } | Select-Object -First 1
-$env:API_BEARER_TOKEN = ($tokenLine -replace '^API_BEARER_TOKEN=', '').Trim().Trim('"')
-```
+As listagens paginadas retornam `data` e `pagination`, com `page`, `pageSize`, `total` e `totalPages`. A página padrão é 1, com 25 registros. O limite é de 100 por página. A busca tem até 120 caracteres. O período usa `data_internacao_gte` e `data_internacao_lte`, em formato `AAAA-MM-DD`. O filtro `prestador` é exato. O resumo considera todas as internações que correspondem ao recorte. Custo nulo fica pendente e o valor `"0.00"` conta como informado.
 
-Inicie o servidor da API e o Vite em terminais separados:
+## Cadastro, edição e exclusão
 
-```powershell
-pnpm dev:api
-pnpm dev
-```
+| Recurso | Rotas |
+| --- | --- |
+| Pacientes | `GET /api/patients/:id`, `POST /api/patients`, `PATCH /api/patients/:id`, `DELETE /api/patients/:id`. |
+| Identificação de paciente | `POST /api/patients/identify` recebe `cpf_cns` e retorna ID, nome e município do cadastro correspondente. |
+| Clínicas | `GET /api/clinics/:id`, `POST /api/clinics`, `PATCH /api/clinics/:id`, `DELETE /api/clinics/:id`. |
+| Internações | `GET /api/admissions/:id`, `POST /api/admissions`, `PATCH /api/admissions/:id`, `DELETE /api/admissions/:id`. |
+| Cadastro conjunto | `POST /api/admissions/register` recebe `paciente` e `internacao`. Responde 409 com `PATIENT_EXISTS` e o paciente correspondente quando já há cadastro. |
 
-## Autenticação e endpoints
+O cadastro conjunto exige nome, CPF/CNS, município, nascimento e gênero em `paciente`. A internação exige clínica, data de internação, status, solicitante, meio, prestador, caráter e CID. O cadastro para paciente existente recebe o ID em `paciente_id`. O valor `custo_aih` é uma string decimal não negativa com até duas casas ou `null`. O status Alta exige data de alta na data de internação ou posterior. Internado exige data de alta ausente. As relações do banco impedem excluir pacientes e clínicas com internações.
 
-Envie `Authorization: Bearer <API_BEARER_TOKEN>` em todas as rotas `/api`.
-`GET /health` é público e retorna apenas o estado do processo.
-
-- `GET /api/patients?page=1&pageSize=25&search=termo` — lista pacientes com
-  paginação e busca por nome, CPF/CNS ou município.
-- `GET /api/patients/:id` — consulta um paciente.
-- `POST /api/patients` — cria paciente; corpo: `nome`, `cpf_cns`, `municipio`.
-- `PATCH /api/patients/:id` — atualiza um ou mais desses campos.
-- `DELETE /api/patients/:id` — exclui somente se não houver internações
-  vinculadas; caso contrário retorna `409`.
-
-Ao enviar `cpf_cns` no `PATCH`, a API valida os dígitos verificadores de CPF
-ou CNS, aceita CPF com pontuação convencional ou CNS com espaços e salva
-apenas dígitos. Um identificador inválido retorna `400 INVALID_CPF_CNS`;
-um número já pertencente a outro paciente, mesmo com pontuação diferente,
-retorna `409 DUPLICATE_CPF_CNS`. A edição pela tela envia os três campos e
-exige corrigir identificadores antigos inválidos antes de salvar.
-Se o `PATCH` não incluir `cpf_cns`, a API valida o identificador já salvo e
-rejeita a atualização caso ele seja inválido.
-
-Essa verificação de duplicidade ocorre apenas na atualização. Outros fluxos de
-cadastro e gravações simultâneas não estão protegidos contra identificadores
-equivalentes com formatação diferente.
-
-### Clínicas
-
-- `GET /api/clinics?page=1&pageSize=25&search=termo` — lista clínicas e a
-  quantidade de internações vinculadas.
-- `GET /api/clinics/:id` — consulta uma clínica.
-- `POST /api/clinics` — cria clínica; corpo: `nome`.
-- `PATCH /api/clinics/:id` — atualiza `nome`.
-- `DELETE /api/clinics/:id` — exclui somente se não houver internações
-  vinculadas; caso contrário retorna `409`.
-
-### Internações
-
-- `GET /api/admissions?page=1&pageSize=25` — lista internações com paciente e
-  clínica. Aceita filtros `status`, `paciente_id`, `clinica_id` e `search`
-  (nome ou CPF/CNS do paciente).
-- `GET /api/admissions/:id` — consulta uma internação com paciente e clínica.
-- `GET /api/admissions/daily` — retorna contagens de internações por clínica e
-  data de internação, sem dados de pacientes. Exige `data_internacao_gte` e
-  `data_internacao_lte` em AAAA-MM-DD, com até 366 dias inclusivos; aceita
-  `clinica_id` opcional.
-- `POST /api/admissions` — registra internação. Campos obrigatórios:
-  `paciente_id`, `clinica_id`, `data_internacao` (AAAA-MM-DD) e `status`.
-  `data_alta` e `tipo_alta` são opcionais conforme o status.
-- `PATCH /api/admissions/:id` — atualiza parcialmente os mesmos campos e
-  valida as datas e o status em conjunto.
-
-Na lista de pacientes, a ação **Internação** edita a clínica, a data de
-internação, o status e a data e o tipo de alta da internação selecionada.
-Para `Alta`, a data de alta é obrigatória e não pode ser anterior à data de
-internação; o tipo é opcional e tem limite de 100 caracteres. Ao retornar para
-`Internado`, a tela envia `null` para a data e o tipo de alta. Depois de salvar,
-a lista é recarregada com a página e os filtros ativos.
-
-Não há detecção de conflitos entre edições simultâneas: a última gravação
-bem-sucedida pode sobrescrever alterações anteriores.
-
-O painel apresenta os gráficos diários usando essa consulta. Sem datas
-selecionadas, os gráficos abrangem hoje e os 29 dias anteriores. Com apenas
-uma data, usam uma janela inclusiva de 30 dias a partir dela. Dias sem
-internações aparecem como zero. Períodos superiores a 366 dias exigem uma
-seleção menor para os gráficos, sem alterar os filtros do resumo ou do CSV.
-
-Não há exclusão de internação pela API, para evitar apagar registros clínicos
-sem uma política de auditoria e retenção.
-
-Exemplo de chamada a partir do PowerShell:
-
-```powershell
-$headers = @{ Authorization = "Bearer $env:API_BEARER_TOKEN" }
-Invoke-RestMethod -Uri "http://localhost:8443/api/patients?page=1&pageSize=25" -Headers $headers
-```
-
-Para chamadas diretas, use `http://localhost:3001` em vez de `8443`.
-
-## Testes de leitura
-
-Os testes fazem somente requisições GET à API local e não imprimem nomes,
-CPF/CNS ou registros clínicos. Eles usam `API_BEARER_TOKEN` do `.env`; não
-passe o segredo como argumento nem o copie para o frontend.
-
-Em um terminal, inicie a API:
-
-```powershell
-pnpm dev:api
-```
-
-Em outro terminal, na raiz do projeto, execute:
-
-```powershell
-node --test --test-reporter=tap backend/tests/api-read.test.mjs
-```
-
-Os testes consultam o PostgreSQL configurado para a API. Eles não criam,
-atualizam ou removem registros.
-
-## Limites de segurança
-
-Este token compartilhado é destinado somente a desenvolvimento local e
-integrações controladas. Não é uma autenticação de usuários: não há identidade,
-perfis ou auditoria por pessoa. Não exponha a porta em rede nem incorpore o
-token no navegador. Antes de disponibilizar dados de saúde a usuários, implemente
-autenticação por usuário, autorização por perfil, HTTPS e auditoria.
+Erros de entrada retornam 400, com `fields` em erros de validação do corpo. A API usa 401 para falta de credencial, 403 para falta de permissão e 404 para registro ausente. Conflitos de cadastro, exclusão e alterações concorrentes retornam 409.

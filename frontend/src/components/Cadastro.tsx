@@ -1,229 +1,180 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { CheckCircle2 } from 'lucide-react'
-import { ApiError, createAdmission, listClinics, registerAdmission, type Admission, type AdmissionStatus, type Clinic, type ExistingPatientConflict } from '../lib/api'
-import { Button, Card, Field, Input, PageHeader, Select } from './ui'
+import { useState, type FormEvent } from 'react'
+import { ArrowRight, Check, ClipboardList, Search, UserRound } from 'lucide-react'
+import { ApiError, createAdmission, identifyPatient, registerAdmission, type Admission, type Catalog, type Clinic, type IdentifiedPatient, type PatientGender } from '../lib/api'
+import { localToday } from '../lib/dashboard-charts'
+import { errorMessage, formatMoney } from '../lib/format'
+import { AdmissionFields, admissionErrorFields, admissionLabels, admissionValues, makeDraft, validateAdmission } from './AdmissionFields'
+import { Badge, Button, Card, ErrorSummary, Feedback, Field, Input, Modal, PageHeader, Select } from './ui'
 
-function errorText(error: unknown) {
-  if (error instanceof ApiError) return `HTTP ${error.status}: ${error.message}`
-  return error instanceof Error ? error.message : 'Erro inesperado.'
-}
+const patientLabels = {
+  'paciente.cpf_cns': 'CPF ou CNS',
+  'paciente.nome': 'Nome completo',
+  'paciente.municipio': 'Município',
+  'paciente.data_nascimento': 'Data de nascimento',
+  'paciente.genero': 'Gênero',
+} as const
+const labels = { ...patientLabels, ...admissionLabels }
+const genders: PatientGender[] = ['Feminino', 'Masculino', 'Outro', 'Não informado']
+const initialPatient = { cpf_cns: '', nome: '', municipio: '', data_nascimento: '', genero: '' as PatientGender | '' }
+const prefix = 'cadastro-'
 
-function isPatientConflict(result: Admission | ExistingPatientConflict): result is ExistingPatientConflict {
-  return 'error' in result && result.error === 'PATIENT_EXISTS'
-}
-
-export default function Cadastro() {
-  const [clinics, setClinics] = useState<Clinic[]>([])
-  const [clinicLoading, setClinicLoading] = useState(true)
-  const [clinicError, setClinicError] = useState('')
-  const [clinicReload, setClinicReload] = useState(0)
-  const [name, setName] = useState('')
-  const [cpfCns, setCpfCns] = useState('')
-  const [municipality, setMunicipality] = useState('')
-  const [clinicId, setClinicId] = useState('')
-  const [admissionDate, setAdmissionDate] = useState('')
-  const [status, setStatus] = useState<AdmissionStatus>('Internado')
-  const [dischargeDate, setDischargeDate] = useState('')
-  const [dischargeType, setDischargeType] = useState('')
-  const [conflict, setConflict] = useState<ExistingPatientConflict | null>(null)
-  const [saving, setSaving] = useState(false)
+export default function Cadastro({ clinics, catalog, existing, onAdmissions, onOptions, onSaved }: {
+  clinics: Clinic[]; catalog: Catalog; existing: IdentifiedPatient | null
+  onAdmissions: () => void; onOptions: () => void; onSaved: () => void
+}) {
+  const [patient, setPatient] = useState(initialPatient)
+  const [selected, setSelected] = useState(existing)
+  const [suggestion, setSuggestion] = useState<IdentifiedPatient | null>(null)
+  const [draft, setDraft] = useState(makeDraft)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [savedAdmission, setSavedAdmission] = useState<Admission | null>(null)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [lookup, setLookup] = useState('')
+  const [looking, setLooking] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState<Admission | null>(null)
 
-  useEffect(() => {
-    let active = true
-    setClinicLoading(true)
-    setClinicError('')
-    listClinics()
-      .then((result) => {
-        if (!active) return
-        setClinics(result)
-        if (!result.length) setClinicError('Nenhuma clínica disponível. O cadastro está temporariamente desabilitado.')
-      })
-      .catch((cause: unknown) => {
-        if (active) {
-          setClinics([])
-          setClinicError(`Não foi possível carregar clínicas. ${errorText(cause)}`)
-        }
-      })
-      .finally(() => {
-        if (active) setClinicLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [clinicReload])
-
-  function admissionInput() {
-    return {
-      clinica_id: Number(clinicId),
-      data_internacao: admissionDate,
-      data_alta: status === 'Alta' ? dischargeDate : null,
-      tipo_alta: status === 'Alta' ? dischargeType.trim() || null : null,
-      status,
-    }
+  function patientField(field: keyof typeof initialPatient) {
+    const key = ('paciente.' + field) as keyof typeof patientLabels
+    return { id: prefix + key, label: patientLabels[key], error: errors[key], required: true }
+  }
+  function setPatientField<T extends keyof typeof initialPatient>(key: T, value: typeof initialPatient[T]) {
+    setPatient({ ...patient, [key]: value })
+    if (key === 'cpf_cns') setLookup('')
   }
 
-  function clearForm() {
-    setName('')
-    setCpfCns('')
-    setMunicipality('')
-    setClinicId('')
-    setAdmissionDate('')
-    setStatus('Internado')
-    setDischargeDate('')
-    setDischargeType('')
-    setConflict(null)
-  }
-
-  function completeAdmission(admission: Admission) {
-    setSavedAdmission(admission)
-    setNotice('')
+  async function findExisting() {
+    if (!patient.cpf_cns.trim()) {
+      setErrors({ 'paciente.cpf_cns': 'Informe o documento para buscar.' })
+      setError('Preencha o CPF ou CNS.')
+      return
+    }
+    setLooking(true)
+    setLookup('')
     setError('')
-    clearForm()
+    setErrors({})
+    try { setSuggestion(await identifyPatient(patient.cpf_cns.trim())) }
+    catch (cause) { setLookup(errorMessage(cause)) }
+    finally { setLooking(false) }
   }
 
-  async function submitNewPatient(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
+    const fields = validateAdmission(draft, true)
+    if (!selected) {
+      for (const [field, value] of Object.entries(patient)) {
+        if (!value.trim()) fields['paciente.' + field] = 'Preencha este campo.'
+      }
+      if (patient.data_nascimento > localToday()) fields['paciente.data_nascimento'] = 'A data de nascimento deve ser hoje ou anterior.'
+    }
+    setErrors(fields)
     setError('')
-    setNotice('')
-    setSavedAdmission(null)
+    setSaved(null)
+    if (Object.keys(fields).length) {
+      setError('Confira os campos indicados para continuar.')
+      return
+    }
+
     setSaving(true)
     try {
-      const result = await registerAdmission({
-        paciente: { nome: name.trim(), cpf_cns: cpfCns.trim(), municipio: municipality.trim() },
-        internacao: admissionInput(),
-      })
-      if (isPatientConflict(result)) {
-        setConflict(result)
+      const values = admissionValues(draft)
+      const result = selected
+        ? await createAdmission({ ...values, paciente_id: selected.id })
+        : await registerAdmission({
+          paciente: {
+            nome: patient.nome.trim(), cpf_cns: patient.cpf_cns.trim(), municipio: patient.municipio.trim(),
+            data_nascimento: patient.data_nascimento, genero: patient.genero as PatientGender,
+          },
+          internacao: values,
+        })
+      if ('error' in result) {
+        setSuggestion(result.patient)
         return
       }
-      completeAdmission(result)
+      setSaved(result)
+      setSelected(null)
+      setPatient(initialPatient)
+      setDraft(makeDraft())
+      setLookup('')
+      onSaved()
+      window.scrollTo({ top: 0 })
     } catch (cause) {
-      setError(`Não foi possível registrar a internação. ${errorText(cause)}`)
+      if (cause instanceof ApiError) {
+        const mapped = selected ? admissionErrorFields(cause.fields) : cause.fields
+        if (!selected && cause.message.includes('CPF/CNS')) mapped['paciente.cpf_cns'] = cause.message
+        setErrors(mapped)
+      }
+      setError(errorMessage(cause))
     } finally {
       setSaving(false)
     }
   }
-
-  async function useExistingPatient() {
-    if (!conflict) return
-    setError('')
-    setNotice('')
-    setSaving(true)
-    try {
-      const admission = await createAdmission({
-        paciente_id: conflict.patient.id,
-        ...admissionInput(),
-      })
-      completeAdmission(admission)
-    } catch (cause) {
-      setError(`Não foi possível registrar a internação. ${errorText(cause)}`)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  function declineExistingPatient() {
-    setConflict(null)
-    setError('')
-    setNotice('Nenhuma internação foi criada. Os dados preenchidos foram mantidos.')
-  }
-
-  function updateField<T>(setter: (value: T) => void, value: T) {
-    setter(value)
-    setSavedAdmission(null)
-    setNotice('')
-  }
-
-  const fieldsDisabled = saving || Boolean(conflict)
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="Nova Internação" subtitle="Preencha os dados persistidos do paciente e da internação." />
-      {savedAdmission && (
-        <div role="status" className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          <CheckCircle2 size={16} />Internação #{savedAdmission.id} registrada para {savedAdmission.paciente.nome} na clínica {savedAdmission.clinica.nome}.
-        </div>
-      )}
-      {notice && <p role="status" className="text-sm text-slate-600">{notice}</p>}
-      {clinicError && (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          <span>{clinicError}</span>
-          <Button variant="outline" onClick={() => setClinicReload((value) => value + 1)} disabled={clinicLoading}>Tentar novamente</Button>
-        </div>
-      )}
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      {conflict && (
-        <div role="alertdialog" aria-labelledby="existing-patient-title" className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-          <h2 id="existing-patient-title" className="font-semibold">Paciente já cadastrado</h2>
-          <p>Já existe um paciente com esse CPF/CNS: <b>{conflict.patient.nome}</b>, município <b>{conflict.patient.municipio}</b>. Deseja registrar a internação usando esse cadastro? Os dados salvos serão preservados.</p>
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => void useExistingPatient()} disabled={saving}>Usar paciente existente</Button>
-            <Button variant="outline" onClick={declineExistingPatient} disabled={saving}>Não usar paciente existente</Button>
-          </div>
-        </div>
-      )}
-      <form onSubmit={submitNewPatient}>
-        <Card className="space-y-6 p-6">
-          <fieldset disabled={fieldsDisabled} className="space-y-6">
-            <section className="space-y-4">
-              <h2 className="text-sm font-semibold text-slate-800">Dados do paciente</h2>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <Field label="Nome" required className="md:col-span-2">
-                  <Input value={name} onChange={(event) => updateField(setName, event.target.value)} required maxLength={200} autoComplete="name" />
+    <div className="max-w-5xl space-y-5">
+      <PageHeader title="Nova internação" subtitle="Vincule um paciente e registre a internação e o valor da AIH, quando disponível." />
+      {saved && <Feedback kind="success" action={<Button variant="outline" onClick={onAdmissions}>Ver internações <ArrowRight size={16} aria-hidden="true" /></Button>}>
+        <p className="flex items-center gap-2 font-semibold"><Check size={18} aria-hidden="true" /> Internação registrada</p>
+        <p className="mt-1">{saved.clinica.nome} · {saved.custo_aih != null ? formatMoney(saved.custo_aih) : 'Custo pendente'}</p>
+      </Feedback>}
+      {!clinics.length && <Feedback kind="note" action={<Button variant="outline" onClick={onOptions}>Ver clínicas</Button>}>
+        Cadastre uma clínica nas opções para registrar a primeira internação.
+      </Feedback>}
+      <form onSubmit={submit} noValidate className="space-y-4">
+        <ErrorSummary message={error} fields={errors} prefix={prefix} labels={labels} />
+        <fieldset disabled={saving || looking || Boolean(suggestion)} className="space-y-4">
+          <Card className="p-4 sm:p-6">
+            <h2 className="mb-4 flex items-center gap-2 text-lg font-bold"><UserRound size={19} className="text-brand" aria-hidden="true" /> Paciente</h2>
+            {selected ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-tint px-4 py-3" role="status">
+                <div><Badge tone="active">Paciente existente</Badge><p className="mt-1 font-bold">{selected.nome}</p><p className="text-sm text-muted">{selected.municipio}</p></div>
+                <Button variant="outline" onClick={() => { setSelected(null); setPatient(initialPatient); setLookup('') }}>Trocar paciente</Button>
+              </div>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field {...patientField('cpf_cns')} className="sm:col-span-2" hint="Já possui cadastro? Busque pelo documento para vincular o prontuário.">
+                  {(attributes) => <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                    <Input {...attributes} className="sm:max-w-72" value={patient.cpf_cns} maxLength={20} inputMode="numeric"
+                      onChange={(event) => setPatientField('cpf_cns', event.target.value)} />
+                    <Button variant="outline" onClick={findExisting}><Search size={17} aria-hidden="true" />{looking ? 'Buscando…' : 'Buscar paciente'}</Button>
+                  </div>}
                 </Field>
-                <Field label="CPF / CNS" required>
-                  <Input value={cpfCns} onChange={(event) => updateField(setCpfCns, event.target.value)} required maxLength={20} />
+                {lookup && <p role="status" className="text-sm text-muted sm:col-span-2">{lookup}</p>}
+                <Field {...patientField('nome')}>
+                  {(attributes) => <Input {...attributes} value={patient.nome} maxLength={200} onChange={(event) => setPatientField('nome', event.target.value)} />}
                 </Field>
-                <Field label="Município" required className="md:col-span-2">
-                  <Input value={municipality} onChange={(event) => updateField(setMunicipality, event.target.value)} required maxLength={120} />
+                <Field {...patientField('municipio')}>
+                  {(attributes) => <Input {...attributes} value={patient.municipio} list="cadastro-municipios" maxLength={120} onChange={(event) => setPatientField('municipio', event.target.value)} />}
+                </Field>
+                <datalist id="cadastro-municipios">{catalog.municipios.map((name) => <option key={name} value={name} />)}</datalist>
+                <Field {...patientField('data_nascimento')}>
+                  {(attributes) => <Input {...attributes} type="date" value={patient.data_nascimento} max={localToday()} onChange={(event) => setPatientField('data_nascimento', event.target.value)} />}
+                </Field>
+                <Field {...patientField('genero')}>
+                  {(attributes) => <Select {...attributes} value={patient.genero} onChange={(event) => setPatientField('genero', event.target.value as PatientGender)}>
+                    <option value="">Selecione</option>{genders.map((gender) => <option key={gender}>{gender}</option>)}
+                  </Select>}
                 </Field>
               </div>
-            </section>
-            <section className="space-y-4 border-t border-slate-100 pt-6">
-              <h2 className="text-sm font-semibold text-slate-800">Dados da internação</h2>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <Field label="Clínica" required>
-                  <select value={clinicId} onChange={(event) => updateField(setClinicId, event.target.value)} required className="h-9 w-full cursor-pointer rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-xs focus:border-sky-500 focus:outline-none focus:ring-3 focus:ring-sky-500/15">
-                    <option value="">Selecione</option>
-                    {clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.nome}</option>)}
-                  </select>
-                </Field>
-                <Field label="Data de internação" required>
-                  <Input type="date" value={admissionDate} onChange={(event) => updateField(setAdmissionDate, event.target.value)} required />
-                </Field>
-                <Field label="Status" required>
-                  <Select value={status} onChange={(event) => {
-                    const nextStatus = event.target.value as AdmissionStatus
-                    updateField(setStatus, nextStatus)
-                    if (nextStatus === 'Internado') {
-                      setDischargeDate('')
-                      setDischargeType('')
-                    }
-                  }} options={['Internado', 'Alta']} />
-                </Field>
-                {status === 'Alta' && (
-                  <>
-                    <Field label="Data de alta" required>
-                      <Input type="date" value={dischargeDate} min={admissionDate || undefined} onChange={(event) => updateField(setDischargeDate, event.target.value)} required />
-                    </Field>
-                    <Field label="Tipo de alta">
-                      <Input value={dischargeType} onChange={(event) => updateField(setDischargeType, event.target.value)} maxLength={100} />
-                    </Field>
-                  </>
-                )}
-              </div>
-            </section>
-          </fieldset>
+            )}
+          </Card>
+          <Card className="p-4 sm:p-6">
+            <h2 className="mb-4 flex items-center gap-2 text-lg font-bold"><ClipboardList size={19} className="text-brand" aria-hidden="true" /> Dados da internação</h2>
+            <AdmissionFields draft={draft} onChange={setDraft} clinics={clinics} catalog={catalog}
+              errors={errors} prefix={prefix} registration />
+          </Card>
           <div className="flex justify-end">
-            <Button type="submit" className="h-10 px-6" disabled={clinicLoading || clinics.length === 0 || saving || Boolean(conflict)}>
-              {saving ? 'Salvando…' : 'Registrar internação'}
-            </Button>
+            <Button type="submit" className="w-full sm:w-auto" disabled={saving || !clinics.length}>{saving ? 'Registrando…' : 'Registrar internação'}</Button>
           </div>
-        </Card>
+        </fieldset>
       </form>
+
+      {suggestion && <Modal title="Paciente já cadastrado" onClose={() => setSuggestion(null)}>
+        <p className="text-sm leading-relaxed">Vincular a nova internação a <strong>{suggestion.nome}</strong>, de {suggestion.municipio}?</p>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <Button variant="outline" onClick={() => setSuggestion(null)}>Voltar</Button>
+          <Button onClick={() => { setSelected(suggestion); setSuggestion(null); setError(''); setErrors({}) }}>Usar este paciente</Button>
+        </div>
+      </Modal>}
     </div>
   )
 }

@@ -42,6 +42,8 @@ model Internacoes {
   carater         String?          @db.VarChar(80)
   cid             String?          @db.VarChar(200)
   custo_aih       Decimal?         @db.Decimal(12, 2)
+  municipio_atendimento String?    @db.VarChar(120)
+  chave_legado    String?          @unique @db.VarChar(64)
   status          StatusInternacao
   paciente        Pacientes        @relation(fields: [paciente_id], references: [id], onDelete: Restrict)
   clinica         Clinicas         @relation(fields: [clinica_id], references: [id], onDelete: Restrict)
@@ -50,4 +52,15 @@ model Internacoes {
   @@index([clinica_id])
   @@index([data_internacao])
   @@index([status])
+}
+
+model Auditoria {
+  id          Int      @id @default(autoincrement())
+  instante    DateTime @default(now())
+  ator         String   @db.VarChar(80)
+  acao         String   @db.VarChar(16)
+  recurso      String   @db.VarChar(120)
+  registro_id  Int?
+
+  @@index([instante])
 }

@@ -32,3 +32,8 @@ export type Pacientes = Prisma.PacientesModel
  * 
  */
 export type Internacoes = Prisma.InternacoesModel
+/**
+ * Model Auditoria
+ *
+ */
+export type Auditoria = Prisma.AuditoriaModel

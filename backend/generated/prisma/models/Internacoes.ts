@@ -54,6 +54,8 @@ export type InternacoesMinAggregateOutputType = {
   carater: string | null
   cid: string | null
   custo_aih: runtime.Decimal | null
+  municipio_atendimento: string | null
+  chave_legado: string | null
   status: $Enums.StatusInternacao | null
 }
 
@@ -71,6 +73,8 @@ export type InternacoesMaxAggregateOutputType = {
   carater: string | null
   cid: string | null
   custo_aih: runtime.Decimal | null
+  municipio_atendimento: string | null
+  chave_legado: string | null
   status: $Enums.StatusInternacao | null
 }
 
@@ -88,6 +92,8 @@ export type InternacoesCountAggregateOutputType = {
   carater: number
   cid: number
   custo_aih: number
+  municipio_atendimento: number
+  chave_legado: number
   status: number
   _all: number
 }
@@ -121,6 +127,8 @@ export type InternacoesMinAggregateInputType = {
   carater?: true
   cid?: true
   custo_aih?: true
+  municipio_atendimento?: true
+  chave_legado?: true
   status?: true
 }
 
@@ -138,6 +146,8 @@ export type InternacoesMaxAggregateInputType = {
   carater?: true
   cid?: true
   custo_aih?: true
+  municipio_atendimento?: true
+  chave_legado?: true
   status?: true
 }
 
@@ -155,6 +165,8 @@ export type InternacoesCountAggregateInputType = {
   carater?: true
   cid?: true
   custo_aih?: true
+  municipio_atendimento?: true
+  chave_legado?: true
   status?: true
   _all?: true
 }
@@ -259,6 +271,8 @@ export type InternacoesGroupByOutputType = {
   carater: string | null
   cid: string | null
   custo_aih: runtime.Decimal | null
+  municipio_atendimento: string | null
+  chave_legado: string | null
   status: $Enums.StatusInternacao
   _count: InternacoesCountAggregateOutputType | null
   _avg: InternacoesAvgAggregateOutputType | null
@@ -299,6 +313,8 @@ export type InternacoesWhereInput = {
   carater?: Prisma.StringNullableFilter<"Internacoes"> | string | null
   cid?: Prisma.StringNullableFilter<"Internacoes"> | string | null
   custo_aih?: Prisma.DecimalNullableFilter<"Internacoes"> | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: Prisma.StringNullableFilter<"Internacoes"> | string | null
+  chave_legado?: Prisma.StringNullableFilter<"Internacoes"> | string | null
   status?: Prisma.EnumStatusInternacaoFilter<"Internacoes"> | $Enums.StatusInternacao
   paciente?: Prisma.XOR<Prisma.PacientesScalarRelationFilter, Prisma.PacientesWhereInput>
   clinica?: Prisma.XOR<Prisma.ClinicasScalarRelationFilter, Prisma.ClinicasWhereInput>
@@ -318,6 +334,8 @@ export type InternacoesOrderByWithRelationInput = {
   carater?: Prisma.SortOrderInput | Prisma.SortOrder
   cid?: Prisma.SortOrderInput | Prisma.SortOrder
   custo_aih?: Prisma.SortOrderInput | Prisma.SortOrder
+  municipio_atendimento?: Prisma.SortOrderInput | Prisma.SortOrder
+  chave_legado?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   paciente?: Prisma.PacientesOrderByWithRelationInput
   clinica?: Prisma.ClinicasOrderByWithRelationInput
@@ -325,6 +343,7 @@ export type InternacoesOrderByWithRelationInput = {
 
 export type InternacoesWhereUniqueInput = Prisma.AtLeast<{
   id?: number
+  chave_legado?: string
   AND?: Prisma.InternacoesWhereInput | Prisma.InternacoesWhereInput[]
   OR?: Prisma.InternacoesWhereInput[]
   NOT?: Prisma.InternacoesWhereInput | Prisma.InternacoesWhereInput[]
@@ -340,10 +359,11 @@ export type InternacoesWhereUniqueInput = Prisma.AtLeast<{
   carater?: Prisma.StringNullableFilter<"Internacoes"> | string | null
   cid?: Prisma.StringNullableFilter<"Internacoes"> | string | null
   custo_aih?: Prisma.DecimalNullableFilter<"Internacoes"> | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: Prisma.StringNullableFilter<"Internacoes"> | string | null
   status?: Prisma.EnumStatusInternacaoFilter<"Internacoes"> | $Enums.StatusInternacao
   paciente?: Prisma.XOR<Prisma.PacientesScalarRelationFilter, Prisma.PacientesWhereInput>
   clinica?: Prisma.XOR<Prisma.ClinicasScalarRelationFilter, Prisma.ClinicasWhereInput>
-}, "id">
+}, "id" | "chave_legado">
 
 export type InternacoesOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
@@ -359,6 +379,8 @@ export type InternacoesOrderByWithAggregationInput = {
   carater?: Prisma.SortOrderInput | Prisma.SortOrder
   cid?: Prisma.SortOrderInput | Prisma.SortOrder
   custo_aih?: Prisma.SortOrderInput | Prisma.SortOrder
+  municipio_atendimento?: Prisma.SortOrderInput | Prisma.SortOrder
+  chave_legado?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   _count?: Prisma.InternacoesCountOrderByAggregateInput
   _avg?: Prisma.InternacoesAvgOrderByAggregateInput
@@ -384,6 +406,8 @@ export type InternacoesScalarWhereWithAggregatesInput = {
   carater?: Prisma.StringNullableWithAggregatesFilter<"Internacoes"> | string | null
   cid?: Prisma.StringNullableWithAggregatesFilter<"Internacoes"> | string | null
   custo_aih?: Prisma.DecimalNullableWithAggregatesFilter<"Internacoes"> | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: Prisma.StringNullableWithAggregatesFilter<"Internacoes"> | string | null
+  chave_legado?: Prisma.StringNullableWithAggregatesFilter<"Internacoes"> | string | null
   status?: Prisma.EnumStatusInternacaoWithAggregatesFilter<"Internacoes"> | $Enums.StatusInternacao
 }
 
@@ -398,6 +422,8 @@ export type InternacoesCreateInput = {
   carater?: string | null
   cid?: string | null
   custo_aih?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: string | null
+  chave_legado?: string | null
   status: $Enums.StatusInternacao
   paciente: Prisma.PacientesCreateNestedOneWithoutInternacoesInput
   clinica: Prisma.ClinicasCreateNestedOneWithoutInternacoesInput
@@ -417,6 +443,8 @@ export type InternacoesUncheckedCreateInput = {
   carater?: string | null
   cid?: string | null
   custo_aih?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: string | null
+  chave_legado?: string | null
   status: $Enums.StatusInternacao
 }
 
@@ -431,6 +459,8 @@ export type InternacoesUpdateInput = {
   carater?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   custo_aih?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  chave_legado?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumStatusInternacaoFieldUpdateOperationsInput | $Enums.StatusInternacao
   paciente?: Prisma.PacientesUpdateOneRequiredWithoutInternacoesNestedInput
   clinica?: Prisma.ClinicasUpdateOneRequiredWithoutInternacoesNestedInput
@@ -450,6 +480,8 @@ export type InternacoesUncheckedUpdateInput = {
   carater?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   custo_aih?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  chave_legado?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumStatusInternacaoFieldUpdateOperationsInput | $Enums.StatusInternacao
 }
 
@@ -467,6 +499,8 @@ export type InternacoesCreateManyInput = {
   carater?: string | null
   cid?: string | null
   custo_aih?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: string | null
+  chave_legado?: string | null
   status: $Enums.StatusInternacao
 }
 
@@ -481,6 +515,8 @@ export type InternacoesUpdateManyMutationInput = {
   carater?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   custo_aih?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  chave_legado?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumStatusInternacaoFieldUpdateOperationsInput | $Enums.StatusInternacao
 }
 
@@ -498,6 +534,8 @@ export type InternacoesUncheckedUpdateManyInput = {
   carater?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   custo_aih?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  chave_legado?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumStatusInternacaoFieldUpdateOperationsInput | $Enums.StatusInternacao
 }
 
@@ -525,6 +563,8 @@ export type InternacoesCountOrderByAggregateInput = {
   carater?: Prisma.SortOrder
   cid?: Prisma.SortOrder
   custo_aih?: Prisma.SortOrder
+  municipio_atendimento?: Prisma.SortOrder
+  chave_legado?: Prisma.SortOrder
   status?: Prisma.SortOrder
 }
 
@@ -549,6 +589,8 @@ export type InternacoesMaxOrderByAggregateInput = {
   carater?: Prisma.SortOrder
   cid?: Prisma.SortOrder
   custo_aih?: Prisma.SortOrder
+  municipio_atendimento?: Prisma.SortOrder
+  chave_legado?: Prisma.SortOrder
   status?: Prisma.SortOrder
 }
 
@@ -566,6 +608,8 @@ export type InternacoesMinOrderByAggregateInput = {
   carater?: Prisma.SortOrder
   cid?: Prisma.SortOrder
   custo_aih?: Prisma.SortOrder
+  municipio_atendimento?: Prisma.SortOrder
+  chave_legado?: Prisma.SortOrder
   status?: Prisma.SortOrder
 }
 
@@ -687,6 +731,8 @@ export type InternacoesCreateWithoutClinicaInput = {
   carater?: string | null
   cid?: string | null
   custo_aih?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: string | null
+  chave_legado?: string | null
   status: $Enums.StatusInternacao
   paciente: Prisma.PacientesCreateNestedOneWithoutInternacoesInput
 }
@@ -704,6 +750,8 @@ export type InternacoesUncheckedCreateWithoutClinicaInput = {
   carater?: string | null
   cid?: string | null
   custo_aih?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: string | null
+  chave_legado?: string | null
   status: $Enums.StatusInternacao
 }
 
@@ -750,6 +798,8 @@ export type InternacoesScalarWhereInput = {
   carater?: Prisma.StringNullableFilter<"Internacoes"> | string | null
   cid?: Prisma.StringNullableFilter<"Internacoes"> | string | null
   custo_aih?: Prisma.DecimalNullableFilter<"Internacoes"> | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: Prisma.StringNullableFilter<"Internacoes"> | string | null
+  chave_legado?: Prisma.StringNullableFilter<"Internacoes"> | string | null
   status?: Prisma.EnumStatusInternacaoFilter<"Internacoes"> | $Enums.StatusInternacao
 }
 
@@ -764,6 +814,8 @@ export type InternacoesCreateWithoutPacienteInput = {
   carater?: string | null
   cid?: string | null
   custo_aih?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: string | null
+  chave_legado?: string | null
   status: $Enums.StatusInternacao
   clinica: Prisma.ClinicasCreateNestedOneWithoutInternacoesInput
 }
@@ -781,6 +833,8 @@ export type InternacoesUncheckedCreateWithoutPacienteInput = {
   carater?: string | null
   cid?: string | null
   custo_aih?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: string | null
+  chave_legado?: string | null
   status: $Enums.StatusInternacao
 }
 
@@ -823,6 +877,8 @@ export type InternacoesCreateManyClinicaInput = {
   carater?: string | null
   cid?: string | null
   custo_aih?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: string | null
+  chave_legado?: string | null
   status: $Enums.StatusInternacao
 }
 
@@ -837,6 +893,8 @@ export type InternacoesUpdateWithoutClinicaInput = {
   carater?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   custo_aih?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  chave_legado?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumStatusInternacaoFieldUpdateOperationsInput | $Enums.StatusInternacao
   paciente?: Prisma.PacientesUpdateOneRequiredWithoutInternacoesNestedInput
 }
@@ -854,6 +912,8 @@ export type InternacoesUncheckedUpdateWithoutClinicaInput = {
   carater?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   custo_aih?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  chave_legado?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumStatusInternacaoFieldUpdateOperationsInput | $Enums.StatusInternacao
 }
 
@@ -870,6 +930,8 @@ export type InternacoesUncheckedUpdateManyWithoutClinicaInput = {
   carater?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   custo_aih?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  chave_legado?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumStatusInternacaoFieldUpdateOperationsInput | $Enums.StatusInternacao
 }
 
@@ -886,6 +948,8 @@ export type InternacoesCreateManyPacienteInput = {
   carater?: string | null
   cid?: string | null
   custo_aih?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: string | null
+  chave_legado?: string | null
   status: $Enums.StatusInternacao
 }
 
@@ -900,6 +964,8 @@ export type InternacoesUpdateWithoutPacienteInput = {
   carater?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   custo_aih?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  chave_legado?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumStatusInternacaoFieldUpdateOperationsInput | $Enums.StatusInternacao
   clinica?: Prisma.ClinicasUpdateOneRequiredWithoutInternacoesNestedInput
 }
@@ -917,6 +983,8 @@ export type InternacoesUncheckedUpdateWithoutPacienteInput = {
   carater?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   custo_aih?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  chave_legado?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumStatusInternacaoFieldUpdateOperationsInput | $Enums.StatusInternacao
 }
 
@@ -933,6 +1001,8 @@ export type InternacoesUncheckedUpdateManyWithoutPacienteInput = {
   carater?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   cid?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   custo_aih?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  municipio_atendimento?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  chave_legado?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   status?: Prisma.EnumStatusInternacaoFieldUpdateOperationsInput | $Enums.StatusInternacao
 }
 
@@ -952,6 +1022,8 @@ export type InternacoesSelect<ExtArgs extends runtime.Types.Extensions.InternalA
   carater?: boolean
   cid?: boolean
   custo_aih?: boolean
+  municipio_atendimento?: boolean
+  chave_legado?: boolean
   status?: boolean
   paciente?: boolean | Prisma.PacientesDefaultArgs<ExtArgs>
   clinica?: boolean | Prisma.ClinicasDefaultArgs<ExtArgs>
@@ -971,6 +1043,8 @@ export type InternacoesSelectCreateManyAndReturn<ExtArgs extends runtime.Types.E
   carater?: boolean
   cid?: boolean
   custo_aih?: boolean
+  municipio_atendimento?: boolean
+  chave_legado?: boolean
   status?: boolean
   paciente?: boolean | Prisma.PacientesDefaultArgs<ExtArgs>
   clinica?: boolean | Prisma.ClinicasDefaultArgs<ExtArgs>
@@ -990,6 +1064,8 @@ export type InternacoesSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.E
   carater?: boolean
   cid?: boolean
   custo_aih?: boolean
+  municipio_atendimento?: boolean
+  chave_legado?: boolean
   status?: boolean
   paciente?: boolean | Prisma.PacientesDefaultArgs<ExtArgs>
   clinica?: boolean | Prisma.ClinicasDefaultArgs<ExtArgs>
@@ -1009,10 +1085,12 @@ export type InternacoesSelectScalar = {
   carater?: boolean
   cid?: boolean
   custo_aih?: boolean
+  municipio_atendimento?: boolean
+  chave_legado?: boolean
   status?: boolean
 }
 
-export type InternacoesOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "paciente_id" | "clinica_id" | "data_internacao" | "data_alta" | "tipo_alta" | "solicitante" | "data_avaliacao" | "meio" | "prestador" | "carater" | "cid" | "custo_aih" | "status", ExtArgs["result"]["internacoes"]>
+export type InternacoesOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "paciente_id" | "clinica_id" | "data_internacao" | "data_alta" | "tipo_alta" | "solicitante" | "data_avaliacao" | "meio" | "prestador" | "carater" | "cid" | "custo_aih" | "municipio_atendimento" | "chave_legado" | "status", ExtArgs["result"]["internacoes"]>
 export type InternacoesInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   paciente?: boolean | Prisma.PacientesDefaultArgs<ExtArgs>
   clinica?: boolean | Prisma.ClinicasDefaultArgs<ExtArgs>
@@ -1046,6 +1124,8 @@ export type $InternacoesPayload<ExtArgs extends runtime.Types.Extensions.Interna
     carater: string | null
     cid: string | null
     custo_aih: runtime.Decimal | null
+    municipio_atendimento: string | null
+    chave_legado: string | null
     status: $Enums.StatusInternacao
   }, ExtArgs["result"]["internacoes"]>
   composites: {}
@@ -1485,6 +1565,8 @@ export interface InternacoesFieldRefs {
   readonly carater: Prisma.FieldRef<"Internacoes", 'String'>
   readonly cid: Prisma.FieldRef<"Internacoes", 'String'>
   readonly custo_aih: Prisma.FieldRef<"Internacoes", 'Decimal'>
+  readonly municipio_atendimento: Prisma.FieldRef<"Internacoes", 'String'>
+  readonly chave_legado: Prisma.FieldRef<"Internacoes", 'String'>
   readonly status: Prisma.FieldRef<"Internacoes", 'StatusInternacao'>
 }
     

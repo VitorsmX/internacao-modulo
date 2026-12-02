@@ -19,10 +19,15 @@ export default defineConfig(({ mode }) => {
   const emitSourcemaps = mode === 'development'
   const env = loadEnv(mode, process.cwd(), '')
   const apiToken = process.env.API_BEARER_TOKEN ?? env.API_BEARER_TOKEN ?? ''
+  const localAuth = Boolean(process.env.LOCAL_AUTH_FILE ?? env.LOCAL_AUTH_FILE)
   const apiProxy: ProxyOptions = {
     target: 'http://127.0.0.1:3001',
     changeOrigin: true,
     configure(proxy) {
+      if (localAuth) {
+        proxy.on('proxyReq', (proxyRequest) => proxyRequest.removeHeader('Authorization'))
+        return
+      }
       if (!apiToken) return
       proxy.on('proxyReq', (proxyRequest) => {
         proxyRequest.setHeader('Authorization', `Bearer ${apiToken}`)
@@ -68,7 +73,7 @@ react(),
       },
     },
     preview: {
-      host: process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0',
+      host: process.env.FIGMA_DEV_SERVER_HOST || '127.0.0.1',
       port: parseInt(process.env.PORT || '8443'),
     },
   }

@@ -19,11 +19,13 @@ const projectRoot = path.resolve(
   "../..",
 )
 
-async function configWithToken(token) {
+async function configWithToken(token, localAuthFile = "") {
   const previousToken = process.env.API_BEARER_TOKEN
   const previousHost = process.env.FIGMA_DEV_SERVER_HOST
+  const previousLocalAuth = process.env.LOCAL_AUTH_FILE
   const previousDirname = globalThis.__dirname
   process.env.API_BEARER_TOKEN = token
+  process.env.LOCAL_AUTH_FILE = localAuthFile
   delete process.env.FIGMA_DEV_SERVER_HOST
   globalThis.__dirname = path.join(projectRoot, "frontend")
 
@@ -35,12 +37,14 @@ async function configWithToken(token) {
 
     if (previousHost === undefined) delete process.env.FIGMA_DEV_SERVER_HOST
     else process.env.FIGMA_DEV_SERVER_HOST = previousHost
+    if (previousLocalAuth === undefined) delete process.env.LOCAL_AUTH_FILE
+    else process.env.LOCAL_AUTH_FILE = previousLocalAuth
     if (previousDirname === undefined) delete globalThis.__dirname
     else globalThis.__dirname = previousDirname
   }
 }
 
-function proxyRequestHandler(config) {
+function proxyRequestHandler(config, headers = {}) {
   const proxy = config.server.proxy["/api"]
 
   assert.equal(typeof proxy, "object")
@@ -53,16 +57,22 @@ function proxyRequestHandler(config) {
     },
   })
 
-  const headers = {}
-
   handlers.get("proxyReq")?.({
     setHeader(name, value) {
       headers[name] = value
+    },
+    removeHeader(name) {
+      delete headers[name]
     },
   })
 
   return headers
 }
+
+test("removes Bearer authorization from browser requests in local login mode", async () => {
+  const config = await configWithToken("SERVER_TOKEN", ".env.local-auth.json")
+  assert.deepEqual(proxyRequestHandler(config, { Authorization: "Bearer SERVER_TOKEN" }), {})
+})
 
 function runBuildWithToken(token) {
   const command =

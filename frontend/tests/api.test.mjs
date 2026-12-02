@@ -162,30 +162,20 @@ test("parses API errors without hiding HTTP status", async () => {
   )
 })
 
-test("loads all pages for a filtered patient CSV", async () => {
-  const first = admission(1, "Ana Lima")
-
-  const second = admission(2, "Ana Silva")
-
+test("requests an audited admission CSV for the active filters", async () => {
+  const expected = "ID;Paciente;CPF/CNS (final);Custo AIH (R$)\n1;Paciente de teste;•••• 0000;0,00"
   await withMockedFetch(
     async ({ url }) => {
       const parsed = new URL(url, "http://localhost")
-
-      assert.equal(parsed.pathname, "/api/admissions")
-
+      assert.equal(parsed.pathname, "/api/admissions/export")
       assert.equal(parsed.searchParams.get("search"), "Ana")
-
       assert.equal(parsed.searchParams.get("clinica_id"), "3")
-
       assert.equal(parsed.searchParams.get("data_internacao_gte"), "2025-02-01")
-
       assert.equal(parsed.searchParams.get("data_internacao_lte"), "2025-02-28")
-
-      const pageNumber = Number(parsed.searchParams.get("page"))
-
-      return pageNumber === 1
-        ? jsonResponse(page([first], 1, 2, 2))
-        : jsonResponse(page([second], 2, 2, 2))
+      assert.equal(parsed.searchParams.has("page"), false)
+      assert.equal(parsed.searchParams.has("pageSize"), false)
+      assert.equal(parsed.searchParams.get("prestador"), "Prestador de teste")
+      return new Response(expected, { headers: { "Content-Type": "text/csv" } })
     },
 
     async (calls) => {
@@ -201,27 +191,10 @@ test("loads all pages for a filtered patient CSV", async () => {
         data_internacao_gte: "2025-02-01",
 
         data_internacao_lte: "2025-02-28",
+        prestador: "Prestador de teste",
       })
-
-      assert.equal(calls.length, 2)
-
-      assert.equal(
-        calls
-          .map(({ url }) =>
-            new URL(url, "http://localhost").searchParams.get("page"),
-          )
-          .join(","),
-
-        "1,2",
-      )
-
-      assert.match(csv, /ID;Paciente;CPF\/CNS;Município;Clínica;/)
-
-      assert.match(csv, /Ana Lima/)
-
-      assert.match(csv, /Ana Silva/)
-
-      assert.doesNotMatch(csv, /Custo AIH|Gênero|CID/)
+      assert.equal(calls.length, 1)
+      assert.equal(csv, expected)
     },
   )
 })

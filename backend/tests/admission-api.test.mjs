@@ -228,15 +228,18 @@ function makePrisma(admissions) {
         })
       }
 
-      if (sql.includes("COUNT(*) OVER()::int AS total_patients")) {
+      if (sql.includes("WITH qualified AS")) {
         const clinicIdArg = values[0]
         const dateStartArg = values[2]
         const dateEndArg = values[4]
-        const searchArg = values[6]
-        const limitArg = values[9]
-        const offsetArg = values[10]
+        const providerArg = values[6]
+        const searchArg = values[8]
+        const withinPeriod = values[11]
+        const limitArg = values.at(-2)
+        const offsetArg = values.at(-1)
         const filtered = matchingAdmissions({
           ...(clinicIdArg ? { clinica_id: clinicIdArg } : {}),
+          ...(providerArg ? { prestador: providerArg } : {}),
           ...(dateStartArg || dateEndArg
             ? {
                 data_internacao: {
@@ -272,7 +275,7 @@ function makePrisma(admissions) {
           filtered.map((admission) => admission.paciente_id),
         )
         const latestByPatient = new Map()
-        for (const admission of admissions) {
+        for (const admission of withinPeriod ? filtered : admissions) {
           if (!qualifiedPatientIds.has(admission.paciente_id)) continue
           const current = latestByPatient.get(admission.paciente_id)
           if (
@@ -290,6 +293,7 @@ function makePrisma(admissions) {
             right.data_internacao - left.data_internacao || right.id - left.id,
         )
         const paged = latestAdmissions.slice(offsetArg, offsetArg + limitArg)
+        if (!paged.length) return [{ id: null, total_patients: latestAdmissions.length }]
         return paged.map((admission) => ({
           id: admission.id,
           total_patients: latestAdmissions.length,
@@ -300,9 +304,11 @@ function makePrisma(admissions) {
         const clinicIdArg = values[0]
         const dateStartArg = values[2]
         const dateEndArg = values[4]
-        const searchArg = values[6]
+        const providerArg = values[6]
+        const searchArg = values[8]
         const filtered = matchingAdmissions({
           ...(clinicIdArg ? { clinica_id: clinicIdArg } : {}),
+          ...(providerArg ? { prestador: providerArg } : {}),
           ...(dateStartArg || dateEndArg
             ? {
                 data_internacao: {

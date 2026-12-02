@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto"
 
 import { PrismaPg } from "@prisma/adapter-pg"
 
-import Fastify, { type FastifyError } from "fastify"
+import Fastify, { type FastifyError, type FastifyRequest } from "fastify"
 
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -11,6 +11,8 @@ import "dotenv/config"
 
 import { PrismaClient } from "../generated/prisma/client"
 import { normalizePatientIdentifier } from "./patient-identifier"
+import { createLocalAccess, loadLocalUsers, type Actor, type LocalUser } from "./local-auth"
+import { csvAmount, maskDocument, serializeCsv, sumCosts } from "./cost-report"
 
 type PatientInput = {
   nome: string
@@ -64,7 +66,7 @@ type AdmissionRegistrationInput = {
   paciente: PatientRegistrationInput
   internacao: Omit<AdmissionInput, "paciente_id"> & Required<Pick<AdmissionInput, "solicitante" | "meio" | "prestador" | "carater" | "cid">>
 }
-type AdmissionPatch = Partial<AdmissionInput>
+type AdmissionPatch = Partial<Omit<AdmissionInput, AdmissionDetailText>> & Partial<Record<AdmissionDetailText, string | null>>
 type AdmissionQuery = PatientQuery & {
   status?: AdmissionStatus
   paciente_id?: number
@@ -72,10 +74,15 @@ type AdmissionQuery = PatientQuery & {
   data_internacao_gte?: string
   data_internacao_lte?: string
   prestador?: string
+  custo_pendente?: boolean
+  formato?: "csv"
+  ultima?: "global" | "recorte"
 }
 type AdmissionParams = { id: string }
 
-type ApiPrisma = Pick<PrismaClient, "pacientes" | "clinicas" | "internacoes" | "$transaction" | "$queryRaw">
+type ApiPrisma = Pick<PrismaClient, "pacientes" | "clinicas" | "internacoes" | "auditoria" | "$transaction" | "$queryRaw">
+type ApiStore = Pick<ApiPrisma, "pacientes" | "clinicas" | "internacoes" | "auditoria">
+type ApiOptions = { localUsers?: LocalUser[]; origin?: string; audit?: boolean }
 interface ClinicStatusCounts {
   internado: number
   alta: number
@@ -130,6 +137,23 @@ const admissionDetailFields = {
   },
 } as const
 
+const admissionDetailText = ["solicitante", "meio", "prestador", "carater", "cid"] as const
+type AdmissionDetailText = (typeof admissionDetailText)[number]
+
+const periodFields = {
+  clinica_id: { type: "integer", minimum: 1, maximum: 2147483647 },
+  data_internacao_gte: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+  data_internacao_lte: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+  prestador: { type: "string", maxLength: 120 },
+} as const
+
+const admissionFilterFields = {
+  ...periodFields,
+  status: { type: "string", enum: ["Internado", "Alta"] },
+  paciente_id: { type: "integer", minimum: 1, maximum: 2147483647 },
+  custo_pendente: { type: "boolean" },
+} as const
+
 const admissionFields = {
   paciente_id: { type: "integer", minimum: 1 },
   clinica_id: { type: "integer", minimum: 1 },
@@ -146,6 +170,13 @@ const admissionFields = {
   ...admissionDetailFields,
   status: { type: "string", enum: ["Internado", "Alta"] },
 } as const
+
+const admissionPatchFields = {
+  ...admissionFields,
+  ...Object.fromEntries(admissionDetailText.map((field) => [
+    field, { anyOf: [admissionDetailFields[field], { type: "null" }] },
+  ])),
+}
 
 const admissionRegistrationFields = {
   clinica_id: { type: "integer", minimum: 1 },
@@ -199,6 +230,7 @@ const admissionSelect = {
   carater: true,
   cid: true,
   custo_aih: true,
+  municipio_atendimento: true,
   status: true,
   paciente: {
     select: {
@@ -314,17 +346,17 @@ function admissionDetails(
 function admissionPatchDetails(input: AdmissionPatch) {
   return {
     ...(input.solicitante !== undefined
-      ? { solicitante: input.solicitante.trim() }
+      ? { solicitante: input.solicitante?.trim() ?? null }
       : {}),
     ...(input.data_avaliacao !== undefined
       ? { data_avaliacao: parseIsoDate(input.data_avaliacao, "data_avaliacao") }
       : {}),
-    ...(input.meio !== undefined ? { meio: input.meio.trim() } : {}),
+    ...(input.meio !== undefined ? { meio: input.meio?.trim() ?? null } : {}),
     ...(input.prestador !== undefined
-      ? { prestador: input.prestador.trim() }
+      ? { prestador: input.prestador?.trim() ?? null }
       : {}),
-    ...(input.carater !== undefined ? { carater: input.carater.trim() } : {}),
-    ...(input.cid !== undefined ? { cid: input.cid.trim() } : {}),
+    ...(input.carater !== undefined ? { carater: input.carater?.trim() ?? null } : {}),
+    ...(input.cid !== undefined ? { cid: input.cid?.trim() ?? null } : {}),
     ...(input.custo_aih !== undefined ? { custo_aih: input.custo_aih } : {}),
   }
 }
@@ -364,6 +396,7 @@ function admissionWhere(query: AdmissionQuery) {
     ...(query.paciente_id ? { paciente_id: query.paciente_id } : {}),
     ...(query.clinica_id ? { clinica_id: query.clinica_id } : {}),
     ...(query.prestador?.trim() ? { prestador: query.prestador.trim() } : {}),
+    ...(query.custo_pendente ? { custo_aih: null } : {}),
     ...(dateStart || dateEnd
       ? {
           data_internacao: {
@@ -405,14 +438,35 @@ function paginationSchema(properties: Record<string, object>) {
   } as const
 }
 
-export function createApiApp(prisma: ApiPrisma, apiToken: string) {
+function maskSessionDocuments(payload: unknown): unknown {
+  if (Array.isArray(payload)) return payload.map(maskSessionDocuments)
+  if (!payload || Object.getPrototypeOf(payload) !== Object.prototype) return payload
+  return Object.fromEntries(Object.entries(payload).map(([key, value]) => [
+    key, key === "cpf_cns" && typeof value === "string" ? maskDocument(value) : maskSessionDocuments(value),
+  ]))
+}
+
+export function createApiApp(prisma: ApiPrisma, apiToken: string, options: ApiOptions = {}) {
   const app = Fastify({ logger: false, bodyLimit: 16 * 1024 })
   const tokenBuffer = Buffer.from(apiToken)
+  const serviceActor: Actor = { name: "servico-api", role: "administrador" }
+  const access = options.localUsers && createLocalAccess(options.localUsers, options.origin ?? "http://127.0.0.1:8443")
+  const actors = new WeakMap<FastifyRequest, Actor>()
 
   app.addHook("onRequest", async (request, reply) => {
     if (request.routeOptions.url === "/health") return
+    reply.header("Cache-Control", "no-store")
 
-    if (!isAuthorized(request.headers.authorization, tokenBuffer)) {
+    const route = request.routeOptions.url
+    const write = !["GET", "HEAD", "OPTIONS"].includes(request.method)
+    const trustedService = isAuthorized(request.headers.authorization, tokenBuffer)
+    if (access && !trustedService && write && request.headers.origin !== access.origin) {
+      return reply.status(403).send({ error: "FORBIDDEN", message: "Origem da solicitação inválida." })
+    }
+    const actor = trustedService ? serviceActor : access?.current(request.headers.cookie)
+    if (actor) actors.set(request, actor)
+    if (access && (route === "/api/auth/session" || route === "/api/auth/login" || route === "/api/auth/logout")) return
+    if (!actor) {
       return reply
 
         .header("WWW-Authenticate", "Bearer")
@@ -424,9 +478,15 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
           message: "Token Bearer inválido ou ausente.",
         })
     }
+
+    const administrativeWrite = request.method === "DELETE" || (write && route?.startsWith("/api/clinics"))
+    if ((administrativeWrite && actor.role !== "administrador") ||
+        (actor.role === "consulta" && (write || route === "/api/admissions/export"))) {
+      return reply.status(403).send({ error: "FORBIDDEN", message: "Seu perfil não tem permissão para esta ação." })
+    }
   })
 
-  app.setErrorHandler((error: FastifyError, _request, reply) => {
+  app.setErrorHandler((error: FastifyError, request, reply) => {
     if (error instanceof InputError) {
       return reply.status(400).send({
         error: "INVALID_ADMISSION",
@@ -435,30 +495,23 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
     }
 
     if (error.validation) {
-      console.warn(
-        "Requisição rejeitada pela validação:",
-
-        error.validation.map(({ instancePath, keyword, message }) => ({
-          instancePath,
-
-          keyword,
-
-          message,
-        })),
-      )
-
       return reply.status(400).send({
         error: "VALIDATION_ERROR",
-
         message: "Os parâmetros ou dados enviados são inválidos.",
+        ...(error.validationContext === "body" ? {
+          fields: Object.fromEntries(error.validation.map(({ instancePath, keyword, params }) => {
+            const path = instancePath.split("/").filter(Boolean)
+            if (keyword === "required") path.push(String(params.missingProperty))
+            return [path.join("."), keyword === "required" ? "Preencha este campo." : "Confira o valor informado."]
+          }).filter(([field]) => field)),
+        } : {}),
       })
     }
 
-    console.error(
-      "Falha interna na API:",
-      prismaErrorCode(error),
-      error.message,
-    )
+    if (error.statusCode && error.statusCode >= 400 && error.statusCode < 500) {
+      return reply.status(error.statusCode).send({ error: "INVALID_REQUEST", message: "Não foi possível ler a solicitação." })
+    }
+    console.error("Falha interna na API", { requestId: request.id, code: prismaErrorCode(error) })
 
     return reply.status(500).send({
       error: "INTERNAL_ERROR",
@@ -467,7 +520,99 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
     })
   })
 
+  app.addHook("preSerialization", (request, _reply, payload, done) => {
+    const actor = actors.get(request)
+    done(null, actor && actor !== serviceActor ? maskSessionDocuments(payload) : payload)
+  })
+
+  async function recordAudit(store: ApiStore, request: FastifyRequest, recordId?: number) {
+    if (!options.audit) return
+    await store.auditoria.create({
+      data: {
+        ator: actors.get(request)?.name ?? serviceActor.name,
+        acao: request.method === "GET" ? "EXPORTAR" : request.method,
+        recurso: request.routeOptions.url ?? request.url.split("?")[0],
+        registro_id: recordId,
+      },
+    })
+  }
+
+  function mutate<T>(request: FastifyRequest, write: (store: ApiStore) => Promise<T>, recordId: (result: T) => number) {
+    if (!options.audit) return write(prisma)
+    return prisma.$transaction(async (transaction) => {
+      const result = await write(transaction)
+      await recordAudit(transaction, request, recordId(result))
+      return result
+    })
+  }
+
   app.get("/health", async () => ({ status: "ok" }))
+
+  app.get("/api/auth/session", async (request) => ({
+    user: actors.get(request) ?? null,
+    requiresLogin: Boolean(access),
+  }))
+
+  app.post<{ Body: { name: string; password: string } }>("/api/auth/login", {
+    schema: {
+      body: {
+        type: "object", additionalProperties: false, required: ["name", "password"],
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 80 },
+          password: { type: "string", minLength: 1, maxLength: 256 },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    if (!access) return reply.status(404).send({ message: "O acesso local não está configurado." })
+    const result = await access.login(request.body.name.trim(), request.body.password, request.ip, request.headers.cookie)
+    if (result.status !== 200) {
+      return reply.status(result.status).send({
+        message: result.status === 429 ? "Muitas tentativas. Aguarde alguns minutos." : "Usuário ou senha inválidos.",
+      })
+    }
+    return reply.header("Set-Cookie", result.cookie).send({ user: result.actor, requiresLogin: true })
+  })
+
+  app.post("/api/auth/logout", async (request, reply) => {
+    if (access) reply.header("Set-Cookie", access.logout(request.headers.cookie))
+    return reply.status(204).send()
+  })
+
+  app.post<{ Body: { cpf_cns: string } }>("/api/patients/identify", {
+    schema: {
+      body: { type: "object", required: ["cpf_cns"], additionalProperties: false, properties: { cpf_cns: patientTextFields.cpf_cns } },
+    },
+  }, async (request, reply) => {
+    const document = request.body.cpf_cns.trim()
+    const normalized = normalizePatientIdentifier(document)
+    const select = { id: true, nome: true, municipio: true } as const
+    const known = normalized && await prisma.pacientes.findUnique({ where: { cpf_cns: normalized }, select })
+    const patient = known || await prisma.pacientes.findUnique({ where: { cpf_cns: document }, select })
+    if (!patient) return reply.status(404).send({ error: "NOT_FOUND", message: "Nenhum paciente encontrado com esse documento." })
+    return patient
+  })
+
+  app.get("/api/options", async () => {
+    const [municipalities, historicalMunicipalities, codes, providers] = await Promise.all([
+      prisma.pacientes.findMany({ distinct: ["municipio"], select: { municipio: true } }),
+      prisma.internacoes.findMany({
+        where: { municipio_atendimento: { not: null } },
+        distinct: ["municipio_atendimento"], select: { municipio_atendimento: true },
+      }),
+      prisma.internacoes.findMany({ where: { cid: { not: null } }, distinct: ["cid"], select: { cid: true } }),
+      prisma.internacoes.findMany({
+        where: { prestador: { not: null } }, distinct: ["prestador"], select: { prestador: true },
+      }),
+    ])
+    const sorted = (values: (string | null)[]) => [...new Set(values.filter((value): value is string => Boolean(value)))]
+      .sort((a, b) => a.localeCompare(b, "pt-BR"))
+    return {
+      municipios: sorted([...municipalities.map(({ municipio }) => municipio), ...historicalMunicipalities.map(({ municipio_atendimento }) => municipio_atendimento)]),
+      cids: sorted(codes.map(({ cid }) => cid)),
+      prestadores: sorted(providers.map(({ prestador }) => prestador)),
+    }
+  })
 
   app.get<{ Querystring: PatientQuery }>(
     "/api/patients",
@@ -613,7 +758,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
 
     async (request, reply) => {
       try {
-        const patient = await prisma.pacientes.create({
+        const patient = await mutate(request, (store) => store.pacientes.create({
           data: {
             ...normalizePatient(request.body),
             data_nascimento: parseBirthDate(request.body.data_nascimento),
@@ -621,7 +766,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
           },
 
           select: patientSelect,
-        })
+        }), (created) => created.id)
 
         return reply.status(201).send(patient)
       } catch (error) {
@@ -714,13 +859,13 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
           data.cpf_cns = cpfCns
         }
 
-        return await prisma.pacientes.update({
+        return await mutate(request, (store) => store.pacientes.update({
           where: { id },
 
           data,
 
           select: patientSelect,
-        })
+        }), () => id)
       } catch (error) {
         if (prismaErrorCode(error) === "P2025") {
           return reply
@@ -789,7 +934,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
           })
         }
 
-        await prisma.pacientes.delete({ where: { id } })
+        await mutate(request, (store) => store.pacientes.delete({ where: { id } }), () => id)
 
         return reply.status(204).send()
       } catch (error) {
@@ -882,10 +1027,10 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
     },
     async (request, reply) => {
       try {
-        const clinic = await prisma.clinicas.create({
+        const clinic = await mutate(request, (store) => store.clinicas.create({
           data: { nome: request.body.nome.trim() },
           select: clinicSelect,
-        })
+        }), (created) => created.id)
         return reply.status(201).send(clinic)
       } catch (error) {
         if (prismaErrorCode(error) === "P2002") {
@@ -925,11 +1070,11 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
       }
 
       try {
-        return await prisma.clinicas.update({
+        return await mutate(request, (store) => store.clinicas.update({
           where: { id },
           data: { nome: request.body.nome.trim() },
           select: clinicSelect,
-        })
+        }), () => id)
       } catch (error) {
         if (prismaErrorCode(error) === "P2025") {
           return reply
@@ -975,7 +1120,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
               "Não é possível excluir uma clínica com internações registradas.",
           })
         }
-        await prisma.clinicas.delete({ where: { id } })
+        await mutate(request, (store) => store.clinicas.delete({ where: { id } }), () => id)
         return reply.status(204).send()
       } catch (error) {
         if (prismaErrorCode(error) === "P2003") {
@@ -1060,19 +1205,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
     "/api/admissions",
     {
       schema: {
-        querystring: paginationSchema({
-          status: { type: "string", enum: ["Internado", "Alta"] },
-          paciente_id: { type: "integer", minimum: 1 },
-          clinica_id: { type: "integer", minimum: 1 },
-          data_internacao_gte: {
-            type: "string",
-            pattern: "^\\d{4}-\\d{2}-\\d{2}$",
-          },
-          data_internacao_lte: {
-            type: "string",
-            pattern: "^\\d{4}-\\d{2}-\\d{2}$",
-          },
-        }),
+        querystring: paginationSchema(admissionFilterFields),
       },
     },
     async (request) => {
@@ -1100,20 +1233,38 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
     },
   )
 
+  app.get<{ Querystring: AdmissionQuery }>("/api/admissions/export", {
+    schema: { querystring: paginationSchema(admissionFilterFields) },
+  }, async (request, reply) => {
+    const limit = 50_000
+    const records = await prisma.internacoes.findMany({
+      where: admissionWhere(request.query), select: admissionSelect,
+      orderBy: [{ data_internacao: "desc" }, { id: "desc" }], take: limit + 1,
+    })
+    if (records.length > limit) {
+      return reply.status(422).send({ message: "Reduza o período ou escolha uma clínica para gerar o CSV." })
+    }
+    const rows = records.map((record) => [
+      record.id, record.paciente.nome, maskDocument(record.paciente.cpf_cns),
+      record.municipio_atendimento ?? record.paciente.municipio, record.clinica.nome,
+      record.data_internacao.toISOString().slice(0, 10), record.data_alta?.toISOString().slice(0, 10),
+      record.tipo_alta, record.status, record.prestador,
+      csvAmount(record.custo_aih?.toFixed(2) ?? null), record.custo_aih == null ? "Pendente" : "Informado",
+    ])
+    await recordAudit(prisma, request)
+    return reply.type("text/csv; charset=utf-8").header("Content-Disposition", 'attachment; filename="internacoes.csv"').send(serializeCsv([
+      ["ID", "Paciente", "CPF/CNS (final)", "Município da internação", "Clínica", "Data de internação", "Data de alta", "Tipo de alta", "Status", "Prestador", "Custo AIH (R$)", "Situação do custo"],
+      ...rows,
+    ]))
+  })
+
   app.get<{ Querystring: AdmissionQuery }>(
     "/api/admissions/patients",
     {
       schema: {
         querystring: paginationSchema({
-          clinica_id: { type: "integer", minimum: 1 },
-          data_internacao_gte: {
-            type: "string",
-            pattern: "^\\d{4}-\\d{2}-\\d{2}$",
-          },
-          data_internacao_lte: {
-            type: "string",
-            pattern: "^\\d{4}-\\d{2}-\\d{2}$",
-          },
+          ...periodFields,
+          ultima: { type: "string", enum: ["global", "recorte"] },
         }),
       },
     },
@@ -1124,11 +1275,13 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
       const dateStart = where.data_internacao?.gte ?? null
       const dateEnd = where.data_internacao?.lte ?? null
       const search = request.query.search?.trim() || null
+      const provider = where.prestador ?? null
+      const withinPeriod = request.query.ultima === "recorte"
       const offset = (page - 1) * pageSize
 
       const [pagedLatestAdmissions, totalCostRows] = await Promise.all([
         prisma.$queryRaw<{
-          id: number
+          id: number | null
           total_patients: number
         }[]>`
           WITH qualified AS (
@@ -1138,6 +1291,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
             WHERE (${clinicId}::int IS NULL OR i."clinica_id" = ${clinicId})
               AND (${dateStart}::date IS NULL OR i."data_internacao" >= ${dateStart}::date)
               AND (${dateEnd}::date IS NULL OR i."data_internacao" <= ${dateEnd}::date)
+              AND (${provider}::text IS NULL OR i."prestador" = ${provider})
               AND (
                 ${search}::text IS NULL
                 OR p."nome" ILIKE '%' || ${search} || '%'
@@ -1155,15 +1309,24 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
               ) AS rn
             FROM "Internacoes" i
             JOIN qualified q ON q."paciente_id" = i."paciente_id"
+            WHERE NOT ${withinPeriod}::boolean OR (
+              (${clinicId}::int IS NULL OR i."clinica_id" = ${clinicId})
+              AND (${dateStart}::date IS NULL OR i."data_internacao" >= ${dateStart}::date)
+              AND (${dateEnd}::date IS NULL OR i."data_internacao" <= ${dateEnd}::date)
+              AND (${provider}::text IS NULL OR i."prestador" = ${provider})
+            )
           )
-          SELECT
-            l."id",
-            COUNT(*) OVER()::int AS total_patients
-          FROM latest l
-          WHERE l.rn = 1
-          ORDER BY l."data_internacao" DESC, l."id" DESC
-          LIMIT ${pageSize}
-          OFFSET ${offset}
+          SELECT page."id", population.total_patients
+          FROM (SELECT COUNT(*)::int AS total_patients FROM qualified) population
+          LEFT JOIN LATERAL (
+            SELECT l."id", l."data_internacao"
+            FROM latest l
+            WHERE l.rn = 1
+            ORDER BY l."data_internacao" DESC, l."id" DESC
+            LIMIT ${pageSize}
+            OFFSET ${offset}
+          ) page ON TRUE
+          ORDER BY page."data_internacao" DESC, page."id" DESC
         `,
         prisma.$queryRaw<{
           total_aih_cost: string | null
@@ -1174,6 +1337,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
           WHERE (${clinicId}::int IS NULL OR i."clinica_id" = ${clinicId})
             AND (${dateStart}::date IS NULL OR i."data_internacao" >= ${dateStart}::date)
             AND (${dateEnd}::date IS NULL OR i."data_internacao" <= ${dateEnd}::date)
+            AND (${provider}::text IS NULL OR i."prestador" = ${provider})
             AND (
               ${search}::text IS NULL
               OR p."nome" ILIKE '%' || ${search} || '%'
@@ -1182,7 +1346,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
         `,
       ])
 
-      const latestIds = pagedLatestAdmissions.map((row) => row.id)
+      const latestIds = pagedLatestAdmissions.flatMap((row) => row.id === null ? [] : [row.id])
       const totalPatients = pagedLatestAdmissions[0]?.total_patients ?? 0
       const latestAdmissions = latestIds.length
         ? await prisma.internacoes.findMany({
@@ -1219,22 +1383,11 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
         querystring: {
           type: "object",
           additionalProperties: false,
-          properties: {
-            clinica_id: { type: "integer", minimum: 1 },
-            data_internacao_gte: {
-              type: "string",
-              pattern: "^\\d{4}-\\d{2}-\\d{2}$",
-            },
-            data_internacao_lte: {
-              type: "string",
-              pattern: "^\\d{4}-\\d{2}-\\d{2}$",
-            },
-            prestador: { type: "string", maxLength: 120 },
-          },
+          properties: { ...periodFields, formato: { type: "string", enum: ["csv"] } },
         },
       },
     },
-    async (request) => {
+    async (request, reply) => {
       const where = admissionWhere(request.query)
       const clinicId = request.query.clinica_id ?? null
       const dateStart = where.data_internacao?.gte ?? null
@@ -1257,6 +1410,8 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
           total: number
           custo_aih_medio: string | null
           custos_aih_considerados: number
+          primeira_data: string
+          ultima_data: string
         }[]>`
           SELECT
             i."clinica_id",
@@ -1268,7 +1423,9 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
             COUNT(*) FILTER (WHERE i."tipo_alta" = 'Óbito')::int AS obitos,
             COUNT(*)::int AS total,
             ROUND(AVG(i."custo_aih"), 2)::text AS "custo_aih_medio",
-            COUNT(i."custo_aih")::int AS "custos_aih_considerados"
+            COUNT(i."custo_aih")::int AS "custos_aih_considerados",
+            MIN(i."data_internacao")::text AS primeira_data,
+            MAX(i."data_internacao")::text AS ultima_data
           FROM "Internacoes" i
           WHERE (${clinicId}::int IS NULL OR i."clinica_id" = ${clinicId})
             AND (${dateStart}::date IS NULL OR i."data_internacao" >= ${dateStart}::date)
@@ -1282,13 +1439,15 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
           clinica_nome: string
           custo_aih_total: string | null
           custos_aih_considerados: number
+          internacoes: number
         }[]>`
           SELECT
-            p."municipio",
+            COALESCE(i."municipio_atendimento", p."municipio") AS municipio,
             i."clinica_id",
             c."nome" AS "clinica_nome",
             SUM(i."custo_aih")::text AS "custo_aih_total",
-            COUNT(i."custo_aih")::int AS "custos_aih_considerados"
+            COUNT(i."custo_aih")::int AS "custos_aih_considerados",
+            COUNT(*)::int AS internacoes
           FROM "Internacoes" i
           JOIN "Pacientes" p ON p."id" = i."paciente_id"
           JOIN "Clinicas" c ON c."id" = i."clinica_id"
@@ -1296,8 +1455,8 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
             AND (${dateStart}::date IS NULL OR i."data_internacao" >= ${dateStart}::date)
             AND (${dateEnd}::date IS NULL OR i."data_internacao" <= ${dateEnd}::date)
             AND (${prestador}::text IS NULL OR i."prestador" = ${prestador})
-          GROUP BY p."municipio", i."clinica_id", c."nome"
-          ORDER BY p."municipio" ASC, i."clinica_id" ASC
+          GROUP BY COALESCE(i."municipio_atendimento", p."municipio"), i."clinica_id", c."nome"
+          ORDER BY municipio ASC, i."clinica_id" ASC
         `,
       ])
       const counts = new Map<number, ClinicStatusCounts>()
@@ -1336,11 +1495,36 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
       const total = metrics.reduce((sum, metric) => sum + metric.total, 0)
       const obitos = metrics.reduce((sum, metric) => sum + metric.obitos, 0)
       const taxaObito = total ? Number(((obitos / total) * 100).toFixed(1)) : 0
+      const costs = sumCosts(municipalityCosts)
+      const firstDate = metrics.map((metric) => metric.primeira_data).filter(Boolean).sort()[0]
+      const lastDate = metrics.map((metric) => metric.ultima_data).filter(Boolean).sort().pop()
+      const period = {
+        inicio: request.query.data_internacao_gte ?? firstDate ?? null,
+        fim: request.query.data_internacao_lte ?? lastDate ?? null,
+      }
+      if (request.query.formato === "csv") {
+        const rows = [
+          ["Início", "Fim", "Prestador", "Clínica selecionada"],
+          [period.inicio, period.fim, request.query.prestador ?? "Todos", clinics.find((clinic) => clinic.id === clinicId)?.nome ?? "Todas"],
+          [],
+          ["Internações", "Internados", "Altas", "Com custo", "Custo AIH total (R$)", "Custo AIH médio (R$)"],
+          [total, internado, alta, costs.considered, csvAmount(costs.total), csvAmount(costs.average)],
+          [],
+          ["Município da internação", "Clínica", "Internações", "Com custo", "Custo AIH total (R$)"],
+          ...municipalityCosts.map((group) => [group.municipio, group.clinica_nome, group.internacoes, group.custos_aih_considerados, csvAmount(group.custo_aih_total)]),
+        ]
+        await recordAudit(prisma, request)
+        return reply.type("text/csv; charset=utf-8").header("Content-Disposition", 'attachment; filename="custos-internacao.csv"').send(serializeCsv(rows))
+      }
       return {
         total,
         internado,
         alta,
         taxa_obito: taxaObito,
+        periodo: period,
+        custo_aih_total: costs.total,
+        custo_aih_medio: costs.average,
+        custos_aih_considerados: costs.considered,
         data,
         custo_por_municipio_clinica: municipalityCosts,
       }
@@ -1438,7 +1622,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
             data: patientInput,
             select: { id: true },
           })
-          return transaction.internacoes.create({
+          const created = await transaction.internacoes.create({
             data: {
               paciente_id: patient.id,
               clinica_id: request.body.internacao.clinica_id,
@@ -1450,6 +1634,8 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
             },
             select: admissionSelect,
           })
+          await recordAudit(transaction, request, created.id)
+          return created
         })
         return reply.status(201).send(admission)
       } catch (error) {
@@ -1512,7 +1698,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
       }
 
       try {
-        await prisma.internacoes.delete({ where: { id } })
+        await mutate(request, (store) => store.internacoes.delete({ where: { id } }), () => id)
         return reply.status(204).send()
       } catch (error) {
         if (prismaErrorCode(error) === "P2025") {
@@ -1556,7 +1742,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
       }
 
       try {
-        const admission = await prisma.internacoes.create({
+        const admission = await mutate(request, (store) => store.internacoes.create({
           data: {
             paciente_id: request.body.paciente_id,
             clinica_id: request.body.clinica_id,
@@ -1567,7 +1753,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
             status: request.body.status,
           },
           select: admissionSelect,
-        })
+        }), (created) => created.id)
         return reply.status(201).send(admission)
       } catch (error) {
         if (prismaErrorCode(error) === "P2003") {
@@ -1593,7 +1779,7 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
           type: "object",
           additionalProperties: false,
           minProperties: 1,
-          properties: admissionFields,
+          properties: admissionPatchFields,
         },
       },
     },
@@ -1634,8 +1820,8 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
       const details = admissionPatchDetails(request.body)
 
       try {
-        return await prisma.internacoes.update({
-          where: { id },
+        return await mutate(request, (store) => store.internacoes.update({
+          where: { id, status: current.status, data_internacao: current.data_internacao, data_alta: current.data_alta },
           data: {
             ...(request.body.paciente_id !== undefined
               ? { paciente_id: request.body.paciente_id }
@@ -1656,9 +1842,12 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
             ...(request.body.status !== undefined ? { status } : {}),
           },
           select: admissionSelect,
-        })
+        }), () => id)
       } catch (error) {
         if (prismaErrorCode(error) === "P2025") {
+          if (await prisma.internacoes.findUnique({ where: { id }, select: { id: true } })) {
+            return reply.status(409).send({ error: "ADMISSION_CHANGED", message: "A internação foi alterada. Reabra o registro para editar." })
+          }
           return reply
             .status(404)
             .send({ error: "NOT_FOUND", message: "Internação não encontrada." })
@@ -1692,7 +1881,8 @@ async function startServer() {
   const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString }),
   })
-  const app = createApiApp(prisma, apiToken)
+  const localUsers = process.env.LOCAL_AUTH_FILE ? loadLocalUsers(process.env.LOCAL_AUTH_FILE) : undefined
+  const app = createApiApp(prisma, apiToken, { localUsers, origin: process.env.LOCAL_AUTH_ORIGIN, audit: true })
 
   async function shutdown(signal: string) {
     console.info(`Encerrando API (${signal}).`)

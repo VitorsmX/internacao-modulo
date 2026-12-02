@@ -53,7 +53,8 @@ export const AnyNull = runtime.AnyNull
 export const ModelName = {
   Clinicas: 'Clinicas',
   Pacientes: 'Pacientes',
-  Internacoes: 'Internacoes'
+  Internacoes: 'Internacoes',
+  Auditoria: 'Auditoria'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -106,10 +107,24 @@ export const InternacoesScalarFieldEnum = {
   carater: 'carater',
   cid: 'cid',
   custo_aih: 'custo_aih',
+  municipio_atendimento: 'municipio_atendimento',
+  chave_legado: 'chave_legado',
   status: 'status'
 } as const
 
 export type InternacoesScalarFieldEnum = (typeof InternacoesScalarFieldEnum)[keyof typeof InternacoesScalarFieldEnum]
+
+
+export const AuditoriaScalarFieldEnum = {
+  id: 'id',
+  instante: 'instante',
+  ator: 'ator',
+  acao: 'acao',
+  recurso: 'recurso',
+  registro_id: 'registro_id'
+} as const
+
+export type AuditoriaScalarFieldEnum = (typeof AuditoriaScalarFieldEnum)[keyof typeof AuditoriaScalarFieldEnum]
 
 
 export const SortOrder = {

@@ -11,4 +11,5 @@
 export type * from './models/Clinicas.ts'
 export type * from './models/Pacientes.ts'
 export type * from './models/Internacoes.ts'
+export type * from './models/Auditoria.ts'
 export type * from './commonInputTypes.ts'
