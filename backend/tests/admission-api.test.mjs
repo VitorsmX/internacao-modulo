@@ -104,6 +104,11 @@ function makePrisma(admissions) {
     },
 
     internacoes: {
+      findUnique: async ({ where }) => {
+        queryCount += 1
+        return admissions.find((admission) => admission.id === where.id) ?? null
+      },
+
       count: async ({ where }) => {
         queryCount += 1
 
@@ -150,6 +155,18 @@ function makePrisma(admissions) {
             _count: { _all: count },
           }
         })
+      },
+
+      delete: async ({ where }) => {
+        queryCount += 1
+        const index = admissions.findIndex(
+          (admission) => admission.id === where.id,
+        )
+        if (index < 0) {
+          throw { code: "P2025" }
+        }
+        const [deleted] = admissions.splice(index, 1)
+        return deleted
       },
     },
 
@@ -790,6 +807,88 @@ test("paginates unique patient rows and returns explicit empty results", async (
       ).statusCode,
       400,
     )
+  } finally {
+    await app.close()
+  }
+})
+
+test("deletes one admission and preserves its patient", async () => {
+  const admissions = [
+    makeAdmission(1, 1, "Alice", "111", "2025-01-02", "Alta", {
+      patientId: 10,
+    }),
+    makeAdmission(2, 1, "Alice", "111", "2025-01-20", "Internado", {
+      patientId: 10,
+    }),
+  ]
+  const prisma = makePrisma(admissions)
+  const app = createApiApp(prisma, apiToken)
+
+  try {
+    const deleted = await inject(app, "/api/admissions/1", "DELETE")
+    assert.equal(deleted.statusCode, 204)
+    assert.equal(admissions.length, 1)
+    assert.equal(admissions[0].id, 2)
+    assert.equal(admissions[0].paciente.id, 10)
+
+    const remaining = await inject(app, "/api/admissions/2")
+    assert.equal(remaining.statusCode, 200)
+    assert.equal(remaining.json().paciente.id, 10)
+  } finally {
+    await app.close()
+  }
+})
+
+test("returns latest remaining admission after deletion", async () => {
+  const admissions = [
+    makeAdmission(1, 1, "Alice", "111", "2025-01-02", "Alta", {
+      patientId: 10,
+    }),
+    makeAdmission(2, 1, "Alice", "111", "2025-01-20", "Internado", {
+      patientId: 10,
+    }),
+  ]
+  const prisma = makePrisma(admissions)
+  const app = createApiApp(prisma, apiToken)
+
+  try {
+    assert.equal(
+      (await inject(app, "/api/admissions/2", "DELETE")).statusCode,
+      204,
+    )
+    const list = await inject(
+      app,
+      "/api/admissions/patients?data_internacao_gte=2025-01-01&data_internacao_lte=2025-01-31",
+    )
+    assert.equal(list.statusCode, 200)
+    assert.deepEqual(
+      list.json().data.map((admission) => admission.id),
+      [1],
+    )
+  } finally {
+    await app.close()
+  }
+})
+
+test("rejects invalid, missing, and unauthenticated admission deletion", async () => {
+  const prisma = makePrisma(admissionsFixture())
+  const app = createApiApp(prisma, apiToken)
+
+  try {
+    assert.equal(
+      (await inject(app, "/api/admissions/abc", "DELETE")).statusCode,
+      400,
+    )
+    assert.equal(
+      (await inject(app, "/api/admissions/999", "DELETE")).statusCode,
+      404,
+    )
+
+    const unauthenticated = await app.inject({
+      method: "DELETE",
+      url: "/api/admissions/1",
+    })
+    assert.equal(unauthenticated.statusCode, 401)
   } finally {
     await app.close()
   }

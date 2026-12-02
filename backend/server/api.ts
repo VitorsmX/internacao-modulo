@@ -1500,6 +1500,32 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
     },
   )
 
+  app.delete<{ Params: AdmissionParams }>(
+    "/api/admissions/:id",
+    { schema: { params: idParamSchema } },
+    async (request, reply) => {
+      const id = Number(request.params.id)
+      if (!Number.isSafeInteger(id)) {
+        return reply
+          .status(400)
+          .send({ error: "INVALID_ID", message: "ID inválido." })
+      }
+
+      try {
+        await prisma.internacoes.delete({ where: { id } })
+        return reply.status(204).send()
+      } catch (error) {
+        if (prismaErrorCode(error) === "P2025") {
+          return reply.status(404).send({
+            error: "NOT_FOUND",
+            message: "Internação não encontrada.",
+          })
+        }
+        throw error
+      }
+    },
+  )
+
   app.post<{ Body: AdmissionInput }>(
     "/api/admissions",
     {
