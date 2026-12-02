@@ -14,11 +14,12 @@ const clinics = [
   { id: 3, nome: "Sem internações" },
 ]
 
-function makeAdmission(id, clinicId, name, cpfCns, date, status) {
+function makeAdmission(id, clinicId, name, cpfCns, date, status, options = {}) {
+  const patientId = options.patientId ?? id
   return {
     id,
 
-    paciente_id: id,
+    paciente_id: patientId,
 
     clinica_id: clinicId,
 
@@ -31,7 +32,7 @@ function makeAdmission(id, clinicId, name, cpfCns, date, status) {
     status,
 
     paciente: {
-      id,
+      id: patientId,
 
       nome: name,
 
@@ -111,16 +112,20 @@ function makePrisma(admissions) {
 
       findMany: async ({ where, skip, take }) => {
         queryCount += 1
+        const selected = where?.id?.in
+          ? admissions.filter((admission) => where.id.in.includes(admission.id))
+          : matchingAdmissions(where)
 
-        return matchingAdmissions(where)
-
+        return selected
           .sort(
             (left, right) =>
               right.data_internacao - left.data_internacao ||
               right.id - left.id,
           )
-
-          .slice(skip, skip + take)
+          .slice(
+            skip ?? 0,
+            skip !== undefined && take !== undefined ? skip + take : undefined,
+          )
       },
 
       groupBy: async ({ where }) => {
@@ -204,6 +209,129 @@ function makePrisma(admissions) {
             custos_aih_considerados: costs.length,
           }
         })
+      }
+
+      if (sql.includes("COUNT(*) OVER()::int AS total_patients")) {
+        const clinicIdArg = values[0]
+        const dateStartArg = values[2]
+        const dateEndArg = values[4]
+        const searchArg = values[6]
+        const limitArg = values[9]
+        const offsetArg = values[10]
+        const filtered = matchingAdmissions({
+          ...(clinicIdArg ? { clinica_id: clinicIdArg } : {}),
+          ...(dateStartArg || dateEndArg
+            ? {
+                data_internacao: {
+                  ...(dateStartArg ? { gte: dateStartArg } : {}),
+                  ...(dateEndArg ? { lte: dateEndArg } : {}),
+                },
+              }
+            : {}),
+          ...(searchArg
+            ? {
+                paciente: {
+                  is: {
+                    OR: [
+                      {
+                        nome: {
+                          contains: searchArg,
+                          mode: "insensitive",
+                        },
+                      },
+                      {
+                        cpf_cns: {
+                          contains: searchArg,
+                          mode: "insensitive",
+                        },
+                      },
+                    ],
+                  },
+                },
+              }
+            : {}),
+        })
+        const qualifiedPatientIds = new Set(
+          filtered.map((admission) => admission.paciente_id),
+        )
+        const latestByPatient = new Map()
+        for (const admission of admissions) {
+          if (!qualifiedPatientIds.has(admission.paciente_id)) continue
+          const current = latestByPatient.get(admission.paciente_id)
+          if (
+            !current ||
+            admission.data_internacao > current.data_internacao ||
+            (admission.data_internacao.getTime() ===
+              current.data_internacao.getTime() &&
+              admission.id > current.id)
+          ) {
+            latestByPatient.set(admission.paciente_id, admission)
+          }
+        }
+        const latestAdmissions = [...latestByPatient.values()].sort(
+          (left, right) =>
+            right.data_internacao - left.data_internacao || right.id - left.id,
+        )
+        const paged = latestAdmissions.slice(offsetArg, offsetArg + limitArg)
+        return paged.map((admission) => ({
+          id: admission.id,
+          total_patients: latestAdmissions.length,
+        }))
+      }
+
+      if (sql.includes("AS total_aih_cost")) {
+        const clinicIdArg = values[0]
+        const dateStartArg = values[2]
+        const dateEndArg = values[4]
+        const searchArg = values[6]
+        const filtered = matchingAdmissions({
+          ...(clinicIdArg ? { clinica_id: clinicIdArg } : {}),
+          ...(dateStartArg || dateEndArg
+            ? {
+                data_internacao: {
+                  ...(dateStartArg ? { gte: dateStartArg } : {}),
+                  ...(dateEndArg ? { lte: dateEndArg } : {}),
+                },
+              }
+            : {}),
+          ...(searchArg
+            ? {
+                paciente: {
+                  is: {
+                    OR: [
+                      {
+                        nome: {
+                          contains: searchArg,
+                          mode: "insensitive",
+                        },
+                      },
+                      {
+                        cpf_cns: {
+                          contains: searchArg,
+                          mode: "insensitive",
+                        },
+                      },
+                    ],
+                  },
+                },
+              }
+            : {}),
+        })
+        const costs = filtered.filter(
+          (admission) => admission.custo_aih != null,
+        )
+        return [
+          {
+            total_aih_cost: costs.length
+              ? String(
+                  costs.reduce(
+                    (sum, admission) => sum + Number(admission.custo_aih),
+                    0,
+                  ),
+                )
+              : null,
+          },
+        ]
       }
 
       if (sql.includes('SUM(i."custo_aih")')) {
@@ -531,6 +659,137 @@ test("rejects invalid and reversed dates before querying records", async () => {
     assert.equal(reversed.statusCode, 400)
 
     assert.equal(prisma.queryCount, 0)
+  } finally {
+    await app.close()
+  }
+})
+
+test("lists each qualifying patient with latest overall admission", async () => {
+  const prisma = makePrisma([
+    makeAdmission(1, 1, "Alice", "111", "2025-01-02", "Alta", {
+      patientId: 10,
+    }),
+    makeAdmission(2, 2, "Alice", "111", "2025-02-20", "Internado", {
+      patientId: 10,
+    }),
+    makeAdmission(3, 1, "Bruno", "222", "2025-01-03", "Internado", {
+      patientId: 20,
+    }),
+    makeAdmission(4, 1, "Carla", "333", "2025-03-01", "Internado", {
+      patientId: 30,
+    }),
+  ])
+  const app = createApiApp(prisma, apiToken)
+
+  try {
+    const response = await inject(
+      app,
+      "/api/admissions/patients?data_internacao_gte=2025-01-01&data_internacao_lte=2025-01-31&clinica_id=1&page=1&pageSize=10",
+    )
+    const body = response.json()
+
+    assert.equal(response.statusCode, 200)
+    assert.deepEqual(
+      body.data.map((admission) => admission.id),
+      [2, 3],
+    )
+    assert.equal(body.totalPatients, 2)
+    assert.equal(body.pagination.total, 2)
+  } finally {
+    await app.close()
+  }
+})
+
+test("counts unique patients and sums all matching costs", async () => {
+  const admissions = [
+    makeAdmission(1, 1, "Alice", "111", "2025-01-02", "Alta", {
+      patientId: 10,
+    }),
+    makeAdmission(2, 1, "Alice", "111", "2025-01-15", "Internado", {
+      patientId: 10,
+    }),
+    makeAdmission(3, 1, "Bruno", "222", "2025-01-03", "Internado", {
+      patientId: 20,
+    }),
+    makeAdmission(4, 2, "Carla", "333", "2025-01-03", "Internado", {
+      patientId: 30,
+    }),
+  ]
+  admissions[0].custo_aih = "100.25"
+  admissions[1].custo_aih = null
+  admissions[2].custo_aih = "50.50"
+  admissions[3].custo_aih = "999.99"
+
+  const prisma = makePrisma(admissions)
+  const app = createApiApp(prisma, apiToken)
+
+  try {
+    const response = await inject(
+      app,
+      "/api/admissions/patients?data_internacao_gte=2025-01-01&data_internacao_lte=2025-01-31&clinica_id=1&page=1&pageSize=10",
+    )
+    const body = response.json()
+
+    assert.equal(response.statusCode, 200)
+    assert.equal(body.totalPatients, 2)
+    assert.equal(body.totalAihCost, "150.75")
+    assert.equal(body.data.length, 2)
+  } finally {
+    await app.close()
+  }
+})
+
+test("paginates unique patient rows and returns explicit empty results", async () => {
+  const prisma = makePrisma([
+    makeAdmission(1, 1, "Alice", "111", "2025-01-02", "Alta", {
+      patientId: 10,
+    }),
+    makeAdmission(2, 1, "Bruno", "222", "2025-01-03", "Internado", {
+      patientId: 20,
+    }),
+    makeAdmission(3, 1, "Carlos", "333", "2025-01-04", "Internado", {
+      patientId: 30,
+    }),
+  ])
+  const app = createApiApp(prisma, apiToken)
+
+  try {
+    const secondPage = await inject(
+      app,
+      "/api/admissions/patients?data_internacao_gte=2025-01-01&data_internacao_lte=2025-01-31&page=2&pageSize=1",
+    )
+    assert.equal(secondPage.statusCode, 200)
+    assert.equal(secondPage.json().data.length, 1)
+    assert.equal(secondPage.json().pagination.totalPages, 3)
+
+    const empty = await inject(
+      app,
+      "/api/admissions/patients?search=inexistente&page=1&pageSize=5",
+    )
+    assert.equal(empty.statusCode, 200)
+    assert.deepEqual(empty.json().data, [])
+    assert.equal(empty.json().totalPatients, 0)
+    assert.equal(empty.json().totalAihCost, null)
+    assert.equal(empty.json().pagination.total, 0)
+
+    assert.equal(
+      (
+        await inject(
+          app,
+          "/api/admissions/patients?data_internacao_gte=2025-02-30&page=1&pageSize=5",
+        )
+      ).statusCode,
+      400,
+    )
+    assert.equal(
+      (
+        await inject(
+          app,
+          "/api/admissions/patients?data_internacao_gte=2025-03-01&data_internacao_lte=2025-02-01&page=1&pageSize=5",
+        )
+      ).statusCode,
+      400,
+    )
   } finally {
     await app.close()
   }

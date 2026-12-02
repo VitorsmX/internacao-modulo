@@ -1101,6 +1101,118 @@ export function createApiApp(prisma: ApiPrisma, apiToken: string) {
   )
 
   app.get<{ Querystring: AdmissionQuery }>(
+    "/api/admissions/patients",
+    {
+      schema: {
+        querystring: paginationSchema({
+          clinica_id: { type: "integer", minimum: 1 },
+          data_internacao_gte: {
+            type: "string",
+            pattern: "^\\d{4}-\\d{2}-\\d{2}$",
+          },
+          data_internacao_lte: {
+            type: "string",
+            pattern: "^\\d{4}-\\d{2}-\\d{2}$",
+          },
+        }),
+      },
+    },
+    async (request) => {
+      const { page = 1, pageSize = 25 } = request.query
+      const where = admissionWhere(request.query)
+      const clinicId = request.query.clinica_id ?? null
+      const dateStart = where.data_internacao?.gte ?? null
+      const dateEnd = where.data_internacao?.lte ?? null
+      const search = request.query.search?.trim() || null
+      const offset = (page - 1) * pageSize
+
+      const [pagedLatestAdmissions, totalCostRows] = await Promise.all([
+        prisma.$queryRaw<{
+          id: number
+          total_patients: number
+        }[]>`
+          WITH qualified AS (
+            SELECT DISTINCT i."paciente_id"
+            FROM "Internacoes" i
+            JOIN "Pacientes" p ON p."id" = i."paciente_id"
+            WHERE (${clinicId}::int IS NULL OR i."clinica_id" = ${clinicId})
+              AND (${dateStart}::date IS NULL OR i."data_internacao" >= ${dateStart}::date)
+              AND (${dateEnd}::date IS NULL OR i."data_internacao" <= ${dateEnd}::date)
+              AND (
+                ${search}::text IS NULL
+                OR p."nome" ILIKE '%' || ${search} || '%'
+                OR p."cpf_cns" ILIKE '%' || ${search} || '%'
+              )
+          ),
+          latest AS (
+            SELECT
+              i."id",
+              i."paciente_id",
+              i."data_internacao",
+              ROW_NUMBER() OVER (
+                PARTITION BY i."paciente_id"
+                ORDER BY i."data_internacao" DESC, i."id" DESC
+              ) AS rn
+            FROM "Internacoes" i
+            JOIN qualified q ON q."paciente_id" = i."paciente_id"
+          )
+          SELECT
+            l."id",
+            COUNT(*) OVER()::int AS total_patients
+          FROM latest l
+          WHERE l.rn = 1
+          ORDER BY l."data_internacao" DESC, l."id" DESC
+          LIMIT ${pageSize}
+          OFFSET ${offset}
+        `,
+        prisma.$queryRaw<{
+          total_aih_cost: string | null
+        }[]>`
+          SELECT ROUND(SUM(i."custo_aih"), 2)::text AS total_aih_cost
+          FROM "Internacoes" i
+          JOIN "Pacientes" p ON p."id" = i."paciente_id"
+          WHERE (${clinicId}::int IS NULL OR i."clinica_id" = ${clinicId})
+            AND (${dateStart}::date IS NULL OR i."data_internacao" >= ${dateStart}::date)
+            AND (${dateEnd}::date IS NULL OR i."data_internacao" <= ${dateEnd}::date)
+            AND (
+              ${search}::text IS NULL
+              OR p."nome" ILIKE '%' || ${search} || '%'
+              OR p."cpf_cns" ILIKE '%' || ${search} || '%'
+            )
+        `,
+      ])
+
+      const latestIds = pagedLatestAdmissions.map((row) => row.id)
+      const totalPatients = pagedLatestAdmissions[0]?.total_patients ?? 0
+      const latestAdmissions = latestIds.length
+        ? await prisma.internacoes.findMany({
+            where: { id: { in: latestIds } },
+            select: admissionSelect,
+          })
+        : []
+      const admissionsById = new Map(
+        latestAdmissions.map((admission) => [admission.id, admission]),
+      )
+
+      return {
+        data: latestIds
+          .map((id) => admissionsById.get(id))
+          .filter((admission): admission is NonNullable<typeof admission> =>
+            Boolean(admission),
+          ),
+        totalPatients,
+        totalAihCost: totalCostRows[0]?.total_aih_cost ?? null,
+        pagination: {
+          page,
+          pageSize,
+          total: totalPatients,
+          totalPages: Math.ceil(totalPatients / pageSize),
+        },
+      }
+    },
+  )
+
+  app.get<{ Querystring: AdmissionQuery }>(
     "/api/admissions/summary",
     {
       schema: {
