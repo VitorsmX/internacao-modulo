@@ -84,7 +84,9 @@ export const PacientesScalarFieldEnum = {
   id: 'id',
   nome: 'nome',
   cpf_cns: 'cpf_cns',
-  municipio: 'municipio'
+  municipio: 'municipio',
+  data_nascimento: 'data_nascimento',
+  genero: 'genero'
 } as const
 
 export type PacientesScalarFieldEnum = (typeof PacientesScalarFieldEnum)[keyof typeof PacientesScalarFieldEnum]
@@ -97,6 +99,13 @@ export const InternacoesScalarFieldEnum = {
   data_internacao: 'data_internacao',
   data_alta: 'data_alta',
   tipo_alta: 'tipo_alta',
+  solicitante: 'solicitante',
+  data_avaliacao: 'data_avaliacao',
+  meio: 'meio',
+  prestador: 'prestador',
+  carater: 'carater',
+  cid: 'cid',
+  custo_aih: 'custo_aih',
   status: 'status'
 } as const
 

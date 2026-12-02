@@ -39,6 +39,8 @@ export type PacientesMinAggregateOutputType = {
   nome: string | null
   cpf_cns: string | null
   municipio: string | null
+  data_nascimento: Date | null
+  genero: string | null
 }
 
 export type PacientesMaxAggregateOutputType = {
@@ -46,6 +48,8 @@ export type PacientesMaxAggregateOutputType = {
   nome: string | null
   cpf_cns: string | null
   municipio: string | null
+  data_nascimento: Date | null
+  genero: string | null
 }
 
 export type PacientesCountAggregateOutputType = {
@@ -53,6 +57,8 @@ export type PacientesCountAggregateOutputType = {
   nome: number
   cpf_cns: number
   municipio: number
+  data_nascimento: number
+  genero: number
   _all: number
 }
 
@@ -70,6 +76,8 @@ export type PacientesMinAggregateInputType = {
   nome?: true
   cpf_cns?: true
   municipio?: true
+  data_nascimento?: true
+  genero?: true
 }
 
 export type PacientesMaxAggregateInputType = {
@@ -77,6 +85,8 @@ export type PacientesMaxAggregateInputType = {
   nome?: true
   cpf_cns?: true
   municipio?: true
+  data_nascimento?: true
+  genero?: true
 }
 
 export type PacientesCountAggregateInputType = {
@@ -84,6 +94,8 @@ export type PacientesCountAggregateInputType = {
   nome?: true
   cpf_cns?: true
   municipio?: true
+  data_nascimento?: true
+  genero?: true
   _all?: true
 }
 
@@ -178,6 +190,8 @@ export type PacientesGroupByOutputType = {
   nome: string
   cpf_cns: string
   municipio: string
+  data_nascimento: Date | null
+  genero: string | null
   _count: PacientesCountAggregateOutputType | null
   _avg: PacientesAvgAggregateOutputType | null
   _sum: PacientesSumAggregateOutputType | null
@@ -208,6 +222,8 @@ export type PacientesWhereInput = {
   nome?: Prisma.StringFilter<"Pacientes"> | string
   cpf_cns?: Prisma.StringFilter<"Pacientes"> | string
   municipio?: Prisma.StringFilter<"Pacientes"> | string
+  data_nascimento?: Prisma.DateTimeNullableFilter<"Pacientes"> | Date | string | null
+  genero?: Prisma.StringNullableFilter<"Pacientes"> | string | null
   internacoes?: Prisma.InternacoesListRelationFilter
 }
 
@@ -216,6 +232,8 @@ export type PacientesOrderByWithRelationInput = {
   nome?: Prisma.SortOrder
   cpf_cns?: Prisma.SortOrder
   municipio?: Prisma.SortOrder
+  data_nascimento?: Prisma.SortOrderInput | Prisma.SortOrder
+  genero?: Prisma.SortOrderInput | Prisma.SortOrder
   internacoes?: Prisma.InternacoesOrderByRelationAggregateInput
 }
 
@@ -227,6 +245,8 @@ export type PacientesWhereUniqueInput = Prisma.AtLeast<{
   NOT?: Prisma.PacientesWhereInput | Prisma.PacientesWhereInput[]
   nome?: Prisma.StringFilter<"Pacientes"> | string
   municipio?: Prisma.StringFilter<"Pacientes"> | string
+  data_nascimento?: Prisma.DateTimeNullableFilter<"Pacientes"> | Date | string | null
+  genero?: Prisma.StringNullableFilter<"Pacientes"> | string | null
   internacoes?: Prisma.InternacoesListRelationFilter
 }, "id" | "cpf_cns">
 
@@ -235,6 +255,8 @@ export type PacientesOrderByWithAggregationInput = {
   nome?: Prisma.SortOrder
   cpf_cns?: Prisma.SortOrder
   municipio?: Prisma.SortOrder
+  data_nascimento?: Prisma.SortOrderInput | Prisma.SortOrder
+  genero?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.PacientesCountOrderByAggregateInput
   _avg?: Prisma.PacientesAvgOrderByAggregateInput
   _max?: Prisma.PacientesMaxOrderByAggregateInput
@@ -250,12 +272,16 @@ export type PacientesScalarWhereWithAggregatesInput = {
   nome?: Prisma.StringWithAggregatesFilter<"Pacientes"> | string
   cpf_cns?: Prisma.StringWithAggregatesFilter<"Pacientes"> | string
   municipio?: Prisma.StringWithAggregatesFilter<"Pacientes"> | string
+  data_nascimento?: Prisma.DateTimeNullableWithAggregatesFilter<"Pacientes"> | Date | string | null
+  genero?: Prisma.StringNullableWithAggregatesFilter<"Pacientes"> | string | null
 }
 
 export type PacientesCreateInput = {
   nome: string
   cpf_cns: string
   municipio: string
+  data_nascimento?: Date | string | null
+  genero?: string | null
   internacoes?: Prisma.InternacoesCreateNestedManyWithoutPacienteInput
 }
 
@@ -264,6 +290,8 @@ export type PacientesUncheckedCreateInput = {
   nome: string
   cpf_cns: string
   municipio: string
+  data_nascimento?: Date | string | null
+  genero?: string | null
   internacoes?: Prisma.InternacoesUncheckedCreateNestedManyWithoutPacienteInput
 }
 
@@ -271,6 +299,8 @@ export type PacientesUpdateInput = {
   nome?: Prisma.StringFieldUpdateOperationsInput | string
   cpf_cns?: Prisma.StringFieldUpdateOperationsInput | string
   municipio?: Prisma.StringFieldUpdateOperationsInput | string
+  data_nascimento?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  genero?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   internacoes?: Prisma.InternacoesUpdateManyWithoutPacienteNestedInput
 }
 
@@ -279,6 +309,8 @@ export type PacientesUncheckedUpdateInput = {
   nome?: Prisma.StringFieldUpdateOperationsInput | string
   cpf_cns?: Prisma.StringFieldUpdateOperationsInput | string
   municipio?: Prisma.StringFieldUpdateOperationsInput | string
+  data_nascimento?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  genero?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   internacoes?: Prisma.InternacoesUncheckedUpdateManyWithoutPacienteNestedInput
 }
 
@@ -287,12 +319,16 @@ export type PacientesCreateManyInput = {
   nome: string
   cpf_cns: string
   municipio: string
+  data_nascimento?: Date | string | null
+  genero?: string | null
 }
 
 export type PacientesUpdateManyMutationInput = {
   nome?: Prisma.StringFieldUpdateOperationsInput | string
   cpf_cns?: Prisma.StringFieldUpdateOperationsInput | string
   municipio?: Prisma.StringFieldUpdateOperationsInput | string
+  data_nascimento?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  genero?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type PacientesUncheckedUpdateManyInput = {
@@ -300,6 +336,8 @@ export type PacientesUncheckedUpdateManyInput = {
   nome?: Prisma.StringFieldUpdateOperationsInput | string
   cpf_cns?: Prisma.StringFieldUpdateOperationsInput | string
   municipio?: Prisma.StringFieldUpdateOperationsInput | string
+  data_nascimento?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  genero?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type PacientesCountOrderByAggregateInput = {
@@ -307,6 +345,8 @@ export type PacientesCountOrderByAggregateInput = {
   nome?: Prisma.SortOrder
   cpf_cns?: Prisma.SortOrder
   municipio?: Prisma.SortOrder
+  data_nascimento?: Prisma.SortOrder
+  genero?: Prisma.SortOrder
 }
 
 export type PacientesAvgOrderByAggregateInput = {
@@ -318,6 +358,8 @@ export type PacientesMaxOrderByAggregateInput = {
   nome?: Prisma.SortOrder
   cpf_cns?: Prisma.SortOrder
   municipio?: Prisma.SortOrder
+  data_nascimento?: Prisma.SortOrder
+  genero?: Prisma.SortOrder
 }
 
 export type PacientesMinOrderByAggregateInput = {
@@ -325,6 +367,8 @@ export type PacientesMinOrderByAggregateInput = {
   nome?: Prisma.SortOrder
   cpf_cns?: Prisma.SortOrder
   municipio?: Prisma.SortOrder
+  data_nascimento?: Prisma.SortOrder
+  genero?: Prisma.SortOrder
 }
 
 export type PacientesSumOrderByAggregateInput = {
@@ -334,6 +378,14 @@ export type PacientesSumOrderByAggregateInput = {
 export type PacientesScalarRelationFilter = {
   is?: Prisma.PacientesWhereInput
   isNot?: Prisma.PacientesWhereInput
+}
+
+export type NullableDateTimeFieldUpdateOperationsInput = {
+  set?: Date | string | null
+}
+
+export type NullableStringFieldUpdateOperationsInput = {
+  set?: string | null
 }
 
 export type PacientesCreateNestedOneWithoutInternacoesInput = {
@@ -354,6 +406,8 @@ export type PacientesCreateWithoutInternacoesInput = {
   nome: string
   cpf_cns: string
   municipio: string
+  data_nascimento?: Date | string | null
+  genero?: string | null
 }
 
 export type PacientesUncheckedCreateWithoutInternacoesInput = {
@@ -361,6 +415,8 @@ export type PacientesUncheckedCreateWithoutInternacoesInput = {
   nome: string
   cpf_cns: string
   municipio: string
+  data_nascimento?: Date | string | null
+  genero?: string | null
 }
 
 export type PacientesCreateOrConnectWithoutInternacoesInput = {
@@ -383,6 +439,8 @@ export type PacientesUpdateWithoutInternacoesInput = {
   nome?: Prisma.StringFieldUpdateOperationsInput | string
   cpf_cns?: Prisma.StringFieldUpdateOperationsInput | string
   municipio?: Prisma.StringFieldUpdateOperationsInput | string
+  data_nascimento?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  genero?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type PacientesUncheckedUpdateWithoutInternacoesInput = {
@@ -390,6 +448,8 @@ export type PacientesUncheckedUpdateWithoutInternacoesInput = {
   nome?: Prisma.StringFieldUpdateOperationsInput | string
   cpf_cns?: Prisma.StringFieldUpdateOperationsInput | string
   municipio?: Prisma.StringFieldUpdateOperationsInput | string
+  data_nascimento?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  genero?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 
@@ -428,6 +488,8 @@ export type PacientesSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   nome?: boolean
   cpf_cns?: boolean
   municipio?: boolean
+  data_nascimento?: boolean
+  genero?: boolean
   internacoes?: boolean | Prisma.Pacientes$internacoesArgs<ExtArgs>
   _count?: boolean | Prisma.PacientesCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["pacientes"]>
@@ -437,6 +499,8 @@ export type PacientesSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ext
   nome?: boolean
   cpf_cns?: boolean
   municipio?: boolean
+  data_nascimento?: boolean
+  genero?: boolean
 }, ExtArgs["result"]["pacientes"]>
 
 export type PacientesSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
@@ -444,6 +508,8 @@ export type PacientesSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ext
   nome?: boolean
   cpf_cns?: boolean
   municipio?: boolean
+  data_nascimento?: boolean
+  genero?: boolean
 }, ExtArgs["result"]["pacientes"]>
 
 export type PacientesSelectScalar = {
@@ -451,9 +517,11 @@ export type PacientesSelectScalar = {
   nome?: boolean
   cpf_cns?: boolean
   municipio?: boolean
+  data_nascimento?: boolean
+  genero?: boolean
 }
 
-export type PacientesOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "nome" | "cpf_cns" | "municipio", ExtArgs["result"]["pacientes"]>
+export type PacientesOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "nome" | "cpf_cns" | "municipio" | "data_nascimento" | "genero", ExtArgs["result"]["pacientes"]>
 export type PacientesInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   internacoes?: boolean | Prisma.Pacientes$internacoesArgs<ExtArgs>
   _count?: boolean | Prisma.PacientesCountOutputTypeDefaultArgs<ExtArgs>
@@ -471,6 +539,8 @@ export type $PacientesPayload<ExtArgs extends runtime.Types.Extensions.InternalA
     nome: string
     cpf_cns: string
     municipio: string
+    data_nascimento: Date | null
+    genero: string | null
   }, ExtArgs["result"]["pacientes"]>
   composites: {}
 }
@@ -899,6 +969,8 @@ export interface PacientesFieldRefs {
   readonly nome: Prisma.FieldRef<"Pacientes", 'String'>
   readonly cpf_cns: Prisma.FieldRef<"Pacientes", 'String'>
   readonly municipio: Prisma.FieldRef<"Pacientes", 'String'>
+  readonly data_nascimento: Prisma.FieldRef<"Pacientes", 'DateTime'>
+  readonly genero: Prisma.FieldRef<"Pacientes", 'String'>
 }
     
 

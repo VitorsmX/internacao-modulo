@@ -19,11 +19,13 @@ model Clinicas {
 }
 
 model Pacientes {
-  id          Int           @id @default(autoincrement())
-  nome        String        @db.VarChar(200)
-  cpf_cns     String        @unique @db.VarChar(20)
-  municipio   String        @db.VarChar(120)
-  internacoes Internacoes[]
+  id              Int           @id @default(autoincrement())
+  nome            String        @db.VarChar(200)
+  cpf_cns         String        @unique @db.VarChar(20)
+  municipio       String        @db.VarChar(120)
+  data_nascimento DateTime?     @db.Date
+  genero          String?       @db.VarChar(24)
+  internacoes     Internacoes[]
 }
 
 model Internacoes {
@@ -33,6 +35,13 @@ model Internacoes {
   data_internacao DateTime         @db.Date
   data_alta       DateTime?        @db.Date
   tipo_alta       String?          @db.VarChar(100)
+  solicitante     String?          @db.VarChar(120)
+  data_avaliacao  DateTime?        @db.Date
+  meio            String?          @db.VarChar(80)
+  prestador       String?          @db.VarChar(120)
+  carater         String?          @db.VarChar(80)
+  cid             String?          @db.VarChar(200)
+  custo_aih       Decimal?         @db.Decimal(12, 2)
   status          StatusInternacao
   paciente        Pacientes        @relation(fields: [paciente_id], references: [id], onDelete: Restrict)
   clinica         Clinicas         @relation(fields: [clinica_id], references: [id], onDelete: Restrict)
